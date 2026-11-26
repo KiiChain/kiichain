@@ -8,6 +8,7 @@
 - Enforce tripped circuit message type URLs on EVM precompile calls (staking, distribution, gov, slashing, and ICS20 `MsgTransfer`) so those paths cannot bypass ante/BaseApp checks
 - Register the `v8.0.1` upgrade handler, which runs pending module migrations
 - Register the `v8.0.2` upgrade handler, which runs pending module migrations
+- Register the `v8.0.3` upgrade handler, which runs pending module migrations. It needs no store upgrades: the EVM fixes only add a prefix to the existing `x/vm` transient store
 
 ### CI
 
@@ -20,6 +21,7 @@
 
 ### Dependencies
 
+- [EVM](https://github.com/KiiChain/evm) fork bump from `v0.6.4-fork.1` to `v0.6.6-fork.1`, applied via the coordinated `v8.0.3` upgrade: the December 2026 Cosmos EVM security fixes (cosmos/evm v0.6.5 and v0.6.6). State-breaking: it activates the Osaka EVM rules (EIP-7825 caps an EVM tx gas limit at 16,777,216, MODEXP follows EIP-7823/EIP-7883), replaces the RIP-7212 `p256` precompile with go-ethereum's native `P256VERIFY` at the same `0x100` address, caps the logs an EVM message can retain, and disables caller-supplied JavaScript tracers in trace queries unless `json-rpc.enable-custom-js-tracers` is set
 - Bump `github.com/cosmos/cosmos-sdk` from `v0.53.6` to `v0.53.8` (and CometBFT from `v0.38.21` to `v0.38.23`): distribution rewards withdrawn inside block hooks now fall back to the delegator or the community pool when the withdraw address is blocked, instead of failing the block
 - [EVM](https://github.com/KiiChain/evm) fork bump from `v0.6.1-fork.1` to [v0.6.2-fork.2](https://github.com/KiiChain/evm/releases/tag/v0.6.2-fork.2): August 2026 security backports (StateDB overflow/underflow guards, commit atomicity, `IsBaseAccountOrEmpty`, ERC20/IBC ack alignment)
 - [EVM](https://github.com/KiiChain/evm) fork from v0.6.0-fork.1 to [v0.6.0-fork.2](https://github.com/KiiChain/evm/releases/tag/v0.6.0-fork.2): bounded internal EVM call gas limit, EVM fee refunds, distribution precompile 32-byte withdraw fix, and CosmWasm EVM query undercharge fix
@@ -34,6 +36,8 @@
 
 ### Fixed
 
+- Record the verified sender with `SetAnteVerifiedSender` in the fee-abstraction EVM `MonoDecorator`, as required by the Cosmos EVM v0.6.6 migration: the `MsgEthereumTx` handler now only executes a tx the EVM ante handler verified (GHSA-rr88-2jvc-fqwm)
+- Reject Ethereum txs whose Cosmos envelope is not the canonical encoding of the signed `MsgEthereumTx` in the fee-abstraction EVM `MonoDecorator`, matching the upstream decorator (GHSA-vpqf-rvwx-h9gr)
 - Add the incident addresses to the bank `BlockedAddr` set so they cannot be used as distribution withdraw addresses. A reward payout to an incident address inside a block hook (e.g. a slash unbonding a redelegation) failed `BeginBlocker` and halted the chain
 - Charge the SDK gas meter for the EVM execution performed by the CosmWasm `eth_call` query (`HandleEthCall`), including calls that revert or run out of gas, so contracts can no longer trigger unmetered EVM work
 - Register the go-ethereum native and js tracers in `kiichaind` so `debug_traceTransaction` can resolve `callTracer` and the other named tracers
