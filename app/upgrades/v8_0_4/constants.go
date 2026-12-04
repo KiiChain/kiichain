@@ -12,10 +12,7 @@ const (
 	// within the same PreBlocker pass (see app.PreBlocker). Every validator must be
 	// running this binary before this height; the binary behaves exactly like v8.0.3
 	// below it.
-	//
-	// TODO(release): set to the agreed height X before tagging. Zero disables the
-	// mainnet schedule, so an unset value never triggers the upgrade.
-	UpgradeHeight = int64(0)
+	UpgradeHeight = int64(12632670)
 
 	// MainnetChainID is the only chain-id this emergency upgrade is scheduled on.
 	MainnetChainID = "kiichain_1783-1"
