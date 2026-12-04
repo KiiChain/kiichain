@@ -9,6 +9,7 @@
 - Register the `v8.0.1` upgrade handler, which runs pending module migrations
 - Register the `v8.0.2` upgrade handler, which runs pending module migrations
 - Register the `v8.0.3` upgrade handler, which runs pending module migrations. It needs no store upgrades: the EVM fixes only add a prefix to the existing `x/vm` transient store
+- Add the `v8.0.4` emergency upgrade, which removes the ICS20 precompile (`0x0000000000000000000000000000000000000802`) from the `x/vm` active static precompiles. On mainnet the plan is scheduled from `PreBlocker` at a fixed height, without a governance vote, so every validator must run the new binary before that height. Other networks apply it with a regular software-upgrade proposal named `v8.0.4`. IBC transfers through `MsgTransfer` are unaffected, and governance can re-enable the precompile through `x/vm` `MsgUpdateParams`
 
 ### CI
 
