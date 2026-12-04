@@ -83,6 +83,7 @@ import (
 	v8_0_1 "github.com/kiichain/kiichain/v7/app/upgrades/v8_0_1"
 	v8_0_2 "github.com/kiichain/kiichain/v7/app/upgrades/v8_0_2"
 	v8_0_3 "github.com/kiichain/kiichain/v7/app/upgrades/v8_0_3"
+	v8_0_4 "github.com/kiichain/kiichain/v7/app/upgrades/v8_0_4"
 	"github.com/kiichain/kiichain/v7/client/docs"
 )
 
@@ -99,6 +100,7 @@ var (
 		v8_0_1.Upgrade,
 		v8_0_2.Upgrade,
 		v8_0_3.Upgrade,
+		v8_0_4.Upgrade,
 	}
 )
 
@@ -405,7 +407,30 @@ func (app *KiichainApp) PreBlocker(ctx sdk.Context, _ *abci.RequestFinalizeBlock
 			app.assertEmergencyRecoveryApplied(ctx)
 		}
 	}
+	if ctx.ChainID() == v8_0_4.MainnetChainID && v8_0_4.UpgradeHeight > 0 && ctx.BlockHeight() == v8_0_4.UpgradeHeight {
+		app.scheduleEmergencyUpgrade(ctx, upgradetypes.Plan{
+			Name:   v8_0_4.UpgradeName,
+			Height: ctx.BlockHeight(),
+			Info:   "disable ICS20 precompile",
+		})
+	}
 	return app.mm.PreBlock(ctx)
+}
+
+// scheduleEmergencyUpgrade schedules a Plan for the current height so x/upgrade's
+// own PreBlocker applies it in this same block, without a governance vote.
+func (app *KiichainApp) scheduleEmergencyUpgrade(ctx sdk.Context, expected upgradetypes.Plan) {
+	current, err := app.UpgradeKeeper.GetUpgradePlan(ctx)
+	switch {
+	case errors.Is(err, upgradetypes.ErrNoUpgradePlanFound):
+		if err := app.UpgradeKeeper.ScheduleUpgrade(ctx, expected); err != nil {
+			panic(fmt.Errorf("failed to schedule emergency upgrade %s: %w", expected.Name, err))
+		}
+	case err != nil:
+		panic(fmt.Errorf("cannot read active upgrade plan: %w", err))
+	case current != expected:
+		panic(fmt.Errorf("unexpected active upgrade plan: %+v", current))
+	}
 }
 
 // assertEmergencyRecoveryApplied refuses to let this node keep processing
