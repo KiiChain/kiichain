@@ -21,7 +21,7 @@ jobs:
           token: ${{ secrets.KIICHAIN_PRIVATE_MODULES_TOKEN }}
       - uses: actions/setup-go@v5
         with:
-          go-version: 1.24.x
+          go-version: 1.25.x
       - uses: technote-space/get-diff-action@v6.1.2
         id: git_diff
         with:
