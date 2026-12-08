@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+## v8.0.5
+
+- Bump Cosmos SDK to `v0.53.9`, CometBFT to `v0.38.27`, wasmd to `v0.61.17` and wasmvm to `v3.0.10`
+
 ## v8.0.4
 
 - Add the `v8.0.4` emergency upgrade, which removes the ICS20 precompile (`0x0000000000000000000000000000000000000802`) from the `x/vm` active static precompiles.
