@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+## v8.0.4
+
+- Add the `v8.0.4` emergency upgrade, which removes the ICS20 precompile (`0x0000000000000000000000000000000000000802`) from the `x/vm` active static precompiles.
+
 ## v8.0.3
 
 ### Added
@@ -164,11 +168,13 @@
 ## v7.1.0-mainnet - 2026-03-13
 
 ### Fixed
+
 - Merged v7.0.0 and v7.1.0 in one upgrade for mainnet
 
 ## v7.1.0 - 2026-03-10
 
 ### Dependencies
+
 - [EVM](https://github.com/cosmos/evm) from v0.5.1 to [v0.6.0](https://github.com/cosmos/evm/releases/tag/v0.6.0)
 
 ### Added
@@ -195,6 +201,7 @@
 ## v7.0.0 - 2026-02-03
 
 ## Dependencies
+
 - Bump Go version from 1.23 to 1.24
 - Bump [EVM](https://github.com/cosmos/evm) from v0.4.2 to [v0.5.1](https://github.com/cosmos/evm/releases/tag/v0.5.1)
 - Bump [cosmos go-ethereum](github.com/cosmos/go-ethereum) to [v1.16.2](https://github.com/cosmos/go-ethereum/releases/tag/v1.16.2-cosmos-1)
@@ -206,6 +213,7 @@
 - Bump tendermint from v0.38.19 to v0.38.21
 
 ## Added
+
 - Added telemetry for reward distribution
 
 ## Removed
@@ -214,6 +222,7 @@
 - Removed ICS precompile
 
 ## Fixed
+
 - Fix tokenfactory mintTo to check blocked address before minting ([#258](https://github.com/KiiChain/kiichain/issues/258))
 - Return error instead of nil in RemoveExcessFeeds to properly propagate storage errors
 - Fixed oracle module ConsensusVersion constant not being used ([#256](https://github.com/KiiChain/kiichain/issues/256))
@@ -251,7 +260,7 @@
 
 ## DEPENDENCIES
 
--   Bump [EVM](github.com/cosmos/evm) to [v0.4.2](https://github.com/cosmos/evm/releases/tag/v0.4.2)
+- Bump [EVM](github.com/cosmos/evm) to [v0.4.2](https://github.com/cosmos/evm/releases/tag/v0.4.2)
 
 ## Fixed
 
@@ -260,7 +269,7 @@
 - Fix Oracle module ante decorator to allow first vote and install oracle ante handlers
 - Fix IBC validation of negative numbers happens a bit early [#144](https://github.com/KiiChain/kiichain/issues/144)
 - Fix incorrect error passing on tokenfactory wasmbinding
-- Fix blocked address checked after minting in wasmbinding tokenfactory 
+- Fix blocked address checked after minting in wasmbinding tokenfactory
 - Fix account balance information being stale on fee abstraction's cosmos' ante
 
 ### Documentation
@@ -274,28 +283,29 @@
 - Fix wasmd precompile against reentrance attacks
 
 ## v5.0.0 — 2025-09-26
+
 - Swapped default micro oracle coins to their normal denom
 - Correct some doc strings mentioning mint module
 
 ## DEPENDENCIES
 
--   Bump [cosmos-sdk](https://github.com/cosmos/cosmos-sdk) to [v0.53.4](https://github.com/cosmos/cosmos-sdk/releases/tag/v0.53.4)
--   Bump [Wasmd](https://github.com/CosmWasm/wasmd) to [v0.61.2](https://github.com/CosmWasm/wasmd/releases/tag/v0.61.2)
--   Bump [EVM](github.com/cosmos/evm) to [v0.4.1](https://github.com/cosmos/evm/releases/tag/v0.4.1)
--   Bump [IBC-go](https://github.com/cosmos/ibc-go/) to [v10.3.0](https://github.com/cosmos/ibc-go/releases/tag/v10.3.0)
--   Removed crisis module
+- Bump [cosmos-sdk](https://github.com/cosmos/cosmos-sdk) to [v0.53.4](https://github.com/cosmos/cosmos-sdk/releases/tag/v0.53.4)
+- Bump [Wasmd](https://github.com/CosmWasm/wasmd) to [v0.61.2](https://github.com/CosmWasm/wasmd/releases/tag/v0.61.2)
+- Bump [EVM](github.com/cosmos/evm) to [v0.4.1](https://github.com/cosmos/evm/releases/tag/v0.4.1)
+- Bump [IBC-go](https://github.com/cosmos/ibc-go/) to [v10.3.0](https://github.com/cosmos/ibc-go/releases/tag/v10.3.0)
+- Removed crisis module
 
 ### Fixes
 
--   Add missing address validation in `GetTokenfactoryDenomsByCreator` query to prevent potential crashes with malformed addresses
--   Override EVM chain ID if default
--   Change evm chain coin info mapping to always default
+- Add missing address validation in `GetTokenfactoryDenomsByCreator` query to prevent potential crashes with malformed addresses
+- Override EVM chain ID if default
+- Change evm chain coin info mapping to always default
 
 ## v4.0.0 — 2025-08-06
 
 ### Added
 
--   Add the fee abstraction module to the chain
+- Add the fee abstraction module to the chain
 
 ## v3.0.0 — 2025-07-01
 
@@ -305,25 +315,25 @@ No changes were made since the release candidate.
 
 ### Added
 
--   Add the oracle module to the chain
--   Add the oracle wasmbinding
--   Add the oracle EMV precompile
--   Add E2E tests to IBC precompile
--   Add E2E tests to wasmd precompile
+- Add the oracle module to the chain
+- Add the oracle wasmbinding
+- Add the oracle EMV precompile
+- Add E2E tests to IBC precompile
+- Add E2E tests to wasmd precompile
 
 ## v2.0.0 -- 2025-06-18
 
 ### Added
 
--   Initial chain creation
--   Add EVM wasmbinding queries
--   Add bech32 wasmbinding queries
--   Add IBC precompile to transfer via EVM
--   Add correct ibc keepers to ibc precompiles
--   Add Rewards module
+- Initial chain creation
+- Add EVM wasmbinding queries
+- Add bech32 wasmbinding queries
+- Add IBC precompile to transfer via EVM
+- Add correct ibc keepers to ibc precompiles
+- Add Rewards module
 
 ### Changed
 
--   Update pipelines by adding codeql, codecov and changelog diff checker
--   Refactor the tokenfactory wasmbinding into its own path
--   Refactor the wasmbinding implementation to allow multiple msg and query types
+- Update pipelines by adding codeql, codecov and changelog diff checker
+- Refactor the tokenfactory wasmbinding into its own path
+- Refactor the wasmbinding implementation to allow multiple msg and query types
