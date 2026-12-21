@@ -23,7 +23,7 @@ jobs:
           token: ${{ secrets.KIICHAIN_PRIVATE_MODULES_TOKEN }}
       - uses: actions/setup-go@v5
         with:
-          go-version: "1.24"
+          go-version: "1.25"
           check-latest: true
           cache: true
           cache-dependency-path: go.sum

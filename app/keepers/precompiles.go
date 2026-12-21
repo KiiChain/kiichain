@@ -32,7 +32,6 @@ import (
 	distprecompile "github.com/cosmos/evm/precompiles/distribution"
 	govprecompile "github.com/cosmos/evm/precompiles/gov"
 	ics20precompile "github.com/cosmos/evm/precompiles/ics20"
-	"github.com/cosmos/evm/precompiles/p256"
 	slashingprecompile "github.com/cosmos/evm/precompiles/slashing"
 	stakingprecompile "github.com/cosmos/evm/precompiles/staking"
 	erc20Keeper "github.com/cosmos/evm/x/erc20/keeper"
@@ -143,11 +142,10 @@ func NewAvailableStaticPrecompiles(
 		opt(&options)
 	}
 
-	// Clone the mapping from the latest EVM fork.
-	precompiles := maps.Clone(vm.PrecompiledContractsBerlin)
-
-	// secp256r1 precompile as per EIP-7212
-	p256Precompile := &p256.Precompile{}
+	// Clone the mapping from the latest EVM fork. The Osaka set includes go-ethereum's
+	// native P256VERIFY (EIP-7951) at 0x100, which replaces the removed RIP-7212 p256
+	// precompile, and every address the x/vm keeper treats as always available.
+	precompiles := maps.Clone(vm.PrecompiledContractsOsaka)
 
 	// Prepare the bech32 precompile
 	bech32Precompile, err := bech32.NewPrecompile(bech32PrecompileBaseGas)
@@ -207,7 +205,6 @@ func NewAvailableStaticPrecompiles(
 
 	// Stateless precompiles
 	precompiles[bech32Precompile.Address()] = bech32Precompile
-	precompiles[p256Precompile.Address()] = p256Precompile
 
 	// Stateful precompiles
 	precompiles[stakingPrecompile.Address()] = stakingPrecompile
