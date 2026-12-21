@@ -119,6 +119,12 @@ func (md MonoDecorator) AnteHandle(ctx sdk.Context, tx sdk.Tx, simulate bool, ne
 		return ctx, err
 	}
 
+	// The tx bytes must be exactly the envelope the signed message determines, so
+	// no unsigned envelope data can take up block space (GHSA-vpqf-rvwx-h9gr).
+	if err := evmante.ValidateTxEncoding(ethMsg, ctx.TxBytes()); err != nil {
+		return ctx, err
+	}
+
 	// call go-ethereum transaction validation
 	header := ethtypes.Header{
 		GasLimit:   ethTx.Gas(),
@@ -335,6 +341,11 @@ func (md MonoDecorator) AnteHandle(ctx sdk.Context, tx sdk.Tx, simulate bool, ne
 
 	// Define the fee on the context for gas refunding
 	ctx = ctx.WithValue(evmkeeper.ContextPaidFeesKey{}, convertedMsgFees)
+
+	// The MsgEthereumTx handler only executes a tx recorded here, which is how
+	// it rejects messages that another message dispatched around this handler
+	// (GHSA-rr88-2jvc-fqwm).
+	md.evmKeeper.SetAnteVerifiedSender(ctx, ethTx.Hash(), fromAddr)
 
 	return next(ctx, tx, simulate)
 }

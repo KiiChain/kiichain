@@ -9,11 +9,15 @@ import (
 	"github.com/ethereum/go-ethereum/crypto"
 	"github.com/holiman/uint256"
 	"github.com/stretchr/testify/require"
+	"google.golang.org/protobuf/encoding/protowire"
+
+	gogoproto "github.com/cosmos/gogoproto/proto"
 
 	"cosmossdk.io/math"
 	storetypes "cosmossdk.io/store/types"
 
 	sdk "github.com/cosmos/cosmos-sdk/types"
+	sdktx "github.com/cosmos/cosmos-sdk/types/tx"
 	"github.com/cosmos/cosmos-sdk/x/auth/signing"
 	authtypes "github.com/cosmos/cosmos-sdk/x/auth/types"
 	govtypes "github.com/cosmos/cosmos-sdk/x/gov/types"
@@ -148,7 +152,7 @@ func TestMonoDecorator(t *testing.T) {
 
 				return ctx
 			},
-			gasLimit: 20000000,
+			gasLimit: 16000000,
 			gasPrice: big.NewInt(0),
 			postCheck: func(ctx sdk.Context) {
 				// Check the account balance after the transaction, all should be consumed
@@ -164,12 +168,12 @@ func TestMonoDecorator(t *testing.T) {
 			name: "success - fee charged",
 			malleate: func(ctx sdk.Context) sdk.Context {
 				// Fund the account with token to pay for the fees
-				amount := sdk.NewCoins(sdk.NewCoin("akii", math.NewInt(20000000*1000000)))
+				amount := sdk.NewCoins(sdk.NewCoin("akii", math.NewInt(16000000*1000000)))
 				err := mintCoins(app, ctx, keys.GetKey(0).AccAddr, amount)
 				require.NoError(t, err)
 				return ctx
 			},
-			gasLimit: 20000000,
+			gasLimit: 16000000,
 			gasPrice: big.NewInt(1000000),
 			postCheck: func(ctx sdk.Context) {
 				// Check the account balance after the transaction, all should be consumed
@@ -201,12 +205,12 @@ func TestMonoDecorator(t *testing.T) {
 				require.NoError(t, err)
 
 				// Mint the tokens for the fee payer
-				amount := sdk.NewCoins(sdk.NewInt64Coin(MockErc20Denom, 20000000*1000000*10))
+				amount := sdk.NewCoins(sdk.NewInt64Coin(MockErc20Denom, 16000000*1000000*10))
 				err = mintCoins(app, ctx, keys.GetKey(0).AccAddr, amount)
 				require.NoError(t, err)
 				return ctx
 			},
-			gasLimit: 20000000,
+			gasLimit: 16000000,
 			gasPrice: big.NewInt(1000000),
 			postCheck: func(ctx sdk.Context) {
 				// Check the user balance, should be zero since all was used for fees
@@ -238,7 +242,7 @@ func TestMonoDecorator(t *testing.T) {
 				require.NoError(t, err)
 
 				// Mint the tokens for the fee payer
-				amount := sdk.NewCoins(sdk.NewInt64Coin(MockErc20Denom, 20000000*1000000*10))
+				amount := sdk.NewCoins(sdk.NewInt64Coin(MockErc20Denom, 16000000*1000000*10))
 				err = mintCoins(app, ctx, keys.GetKey(0).AccAddr, amount)
 				require.NoError(t, err)
 
@@ -247,7 +251,7 @@ func TestMonoDecorator(t *testing.T) {
 				require.NoError(t, err)
 				return ctx
 			},
-			gasLimit: 20000000,
+			gasLimit: 16000000,
 			txAmount: 1000000,
 			gasPrice: big.NewInt(1000000),
 			postCheck: func(ctx sdk.Context) {
@@ -269,7 +273,7 @@ func TestMonoDecorator(t *testing.T) {
 				require.NoError(t, err)
 
 				// Mint for our address
-				err = apptesting.MintERC20(ctx, app, erc20Address, keys.GetAddr(0), big.NewInt(20000000*1000000*2))
+				err = apptesting.MintERC20(ctx, app, erc20Address, keys.GetAddr(0), big.NewInt(16000000*1000000*2))
 				require.NoError(t, err)
 
 				// Set the token pair on the erc20 keeper
@@ -296,7 +300,7 @@ func TestMonoDecorator(t *testing.T) {
 				// Write up the token address on the context for reuse
 				return ctx.WithValue("erc20_token", erc20Address)
 			},
-			gasLimit: 20000000,
+			gasLimit: 16000000,
 			gasPrice: big.NewInt(1000000),
 			postCheck: func(ctx sdk.Context) {
 				// Read the erc20 token address from the context
@@ -315,12 +319,12 @@ func TestMonoDecorator(t *testing.T) {
 
 				// Check the value on the FeeCollector
 				feeCollectorBalance := app.BankKeeper.GetBalance(ctx, authtypes.NewModuleAddress(authtypes.FeeCollectorName), "erc20:"+erc20Address.Hex())
-				require.EqualValues(t, 20000000*1000000*2, feeCollectorBalance.Amount.Int64())
+				require.EqualValues(t, 16000000*1000000*2, feeCollectorBalance.Amount.Int64())
 			},
 		},
 		{
 			name:        "fail - not enough funds for the fee",
-			gasLimit:    20000000,
+			gasLimit:    16000000,
 			gasPrice:    big.NewInt(1000000),
 			errContains: "insufficient funds for fee",
 		},
@@ -328,7 +332,7 @@ func TestMonoDecorator(t *testing.T) {
 			name: "fail - not enough gas",
 			malleate: func(ctx sdk.Context) sdk.Context {
 				// Fund the account with token to pay for the fees
-				amount := sdk.NewCoins(sdk.NewCoin("akii", math.NewInt(20000000*1000000)))
+				amount := sdk.NewCoins(sdk.NewCoin("akii", math.NewInt(16000000*1000000)))
 				err := mintCoins(app, ctx, keys.GetKey(0).AccAddr, amount)
 				require.NoError(t, err)
 				return ctx
@@ -350,12 +354,12 @@ func TestMonoDecorator(t *testing.T) {
 				require.NoError(t, err)
 
 				// Mint the tokens for the fee payer
-				amount := sdk.NewCoins(sdk.NewInt64Coin(MockErc20Denom, 20000000*1000000*10))
+				amount := sdk.NewCoins(sdk.NewInt64Coin(MockErc20Denom, 16000000*1000000*10))
 				err = mintCoins(app, ctx, keys.GetKey(0).AccAddr, amount)
 				require.NoError(t, err)
 				return ctx
 			},
-			gasLimit:    20000000,
+			gasLimit:    16000000,
 			gasPrice:    big.NewInt(1000000),
 			txAmount:    1000000, // This is the amount to be sent in the tx, this makes the tx fail since the user has no funds to pay for the tx value
 			errContains: "insufficient funds",
@@ -381,7 +385,7 @@ func TestMonoDecorator(t *testing.T) {
 
 				return ctx
 			},
-			gasLimit:    20000000,
+			gasLimit:    16000000,
 			gasPrice:    big.NewInt(1000000),
 			errContains: "the sender is not EOA",
 		},
@@ -407,13 +411,13 @@ func TestMonoDecorator(t *testing.T) {
 				require.NoError(t, err)
 
 				// Fund the account with token to pay for the fees
-				amount := sdk.NewCoins(sdk.NewCoin("akii", math.NewInt(20000000*1000000)))
+				amount := sdk.NewCoins(sdk.NewCoin("akii", math.NewInt(16000000*1000000)))
 				err = mintCoins(app, ctx, keys.GetKey(0).AccAddr, amount)
 				require.NoError(t, err)
 
 				return ctx
 			},
-			gasLimit: 20000000,
+			gasLimit: 16000000,
 			gasPrice: big.NewInt(1000000),
 		},
 	}
@@ -446,9 +450,11 @@ func TestMonoDecorator(t *testing.T) {
 			)
 			anteHandler := sdk.ChainAnteDecorators(monoDecorator)
 
-			// Build the tx
+			// Build the tx and deliver it with its canonical bytes, as BaseApp does
 			tx, err := createAndSignTx(keys.GetKey(0), tc.gasLimit, tc.gasPrice, tc.txAmount)
 			require.NoError(t, err)
+			cacheCtx = cacheCtx.WithTxBytes(encodeTx(t, tx))
+			ethTxHash := tx.GetMsgs()[0].(*evmtypes.MsgEthereumTx).Hash()
 
 			// Execute the ante handler
 			_, err = anteHandler(cacheCtx, tx, false)
@@ -459,12 +465,97 @@ func TestMonoDecorator(t *testing.T) {
 				require.NoError(t, err)
 			}
 
+			// The MsgEthereumTx handler only executes a tx the ante handler recorded,
+			// so every accepted tx must be recorded under its signer, and a rejected one never
+			verifiedSender, wasRecorded := app.EVMKeeper.ConsumeAnteVerifiedSender(cacheCtx, ethTxHash)
+			if tc.errContains != "" {
+				require.False(t, wasRecorded, "a rejected tx must not be recorded as ante verified")
+			} else {
+				require.True(t, wasRecorded, "an accepted tx must be recorded as ante verified")
+				require.Equal(t, common.BytesToAddress(keys.GetKey(0).AccAddr.Bytes()), verifiedSender)
+			}
+
 			// Post check if needed
 			if tc.postCheck != nil {
 				tc.postCheck(cacheCtx)
 			}
 		})
 	}
+}
+
+// TestMonoDecoratorRejectsNonCanonicalEnvelope checks that the decorator rejects an
+// Ethereum tx whose Cosmos envelope carries bytes the Ethereum signature does not
+// cover (GHSA-vpqf-rvwx-h9gr), and that it does not record the tx as ante verified
+func TestMonoDecoratorRejectsNonCanonicalEnvelope(t *testing.T) {
+	// Start the app and the context
+	app, ctx := helpers.SetupWithContext(t)
+	keys := keyring.New(1)
+
+	// Zero fees so the tx would otherwise pass without funding the sender
+	feeMarketParams := app.FeeMarketKeeper.GetParams(ctx)
+	feeMarketParams.MinGasPrice = math.LegacyZeroDec()
+	feeMarketParams.BaseFee = math.LegacyZeroDec()
+	require.NoError(t, app.FeeMarketKeeper.SetParams(ctx, feeMarketParams))
+
+	tx, err := createAndSignTx(keys.GetKey(0), 100000, big.NewInt(0), 0)
+	require.NoError(t, err)
+	canonicalTxBytes := encodeTx(t, tx)
+	ethTxHash := tx.GetMsgs()[0].(*evmtypes.MsgEthereumTx).Hash()
+
+	// The Ethereum signature does not cover the TxBody, so anyone can append to it.
+	// Field 1024 is unknown to TxBody and non-critical, so the tx decoder accepts it
+	var rawTx sdktx.TxRaw
+	require.NoError(t, gogoproto.Unmarshal(canonicalTxBytes, &rawTx))
+	rawTx.BodyBytes = protowire.AppendBytes(protowire.AppendTag(rawTx.BodyBytes, 1024, protowire.BytesType), make([]byte, 1024))
+	paddedTxBytes, err := gogoproto.Marshal(&rawTx)
+	require.NoError(t, err)
+
+	testCases := []struct {
+		name        string
+		txBytes     []byte
+		errContains string
+	}{
+		{name: "canonical envelope is accepted", txBytes: canonicalTxBytes},
+		{name: "padded envelope is rejected", txBytes: paddedTxBytes, errContains: "ethereum tx envelope is not canonically encoded"},
+		{name: "missing tx bytes are rejected", txBytes: nil, errContains: "ethereum tx envelope is not canonically encoded"},
+	}
+
+	for _, tc := range testCases {
+		t.Run(tc.name, func(t *testing.T) {
+			cacheCtx, _ := ctx.CacheContext()
+			cacheCtx = cacheCtx.WithBlockGasMeter(storetypes.NewGasMeter(20000000)).WithTxBytes(tc.txBytes)
+
+			evmparams := app.EVMKeeper.GetParams(cacheCtx)
+			feeMarketParams := app.FeeMarketKeeper.GetParams(cacheCtx)
+			monoDecorator := kiievmante.NewEVMMonoDecorator(
+				app.AccountKeeper,
+				app.FeeMarketKeeper,
+				app.EVMKeeper,
+				app.FeeAbstractionKeeper,
+				20000000,
+				&evmparams,
+				&feeMarketParams,
+			)
+
+			_, err := sdk.ChainAnteDecorators(monoDecorator)(cacheCtx, tx, false)
+			_, wasRecorded := app.EVMKeeper.ConsumeAnteVerifiedSender(cacheCtx, ethTxHash)
+			if tc.errContains != "" {
+				require.ErrorContains(t, err, tc.errContains)
+				require.False(t, wasRecorded, "a rejected tx must not be recorded as ante verified")
+			} else {
+				require.NoError(t, err)
+				require.True(t, wasRecorded, "an accepted tx must be recorded as ante verified")
+			}
+		})
+	}
+}
+
+// encodeTx returns the bytes BaseApp would deliver for the given tx
+func encodeTx(t *testing.T, tx sdk.Tx) []byte {
+	t.Helper()
+	txBytes, err := params.MakeEncodingConfig().TxConfig.TxEncoder()(tx)
+	require.NoError(t, err)
+	return txBytes
 }
 
 // mintCoins mints coins to the given account
