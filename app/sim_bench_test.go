@@ -7,14 +7,13 @@ import (
 
 	"github.com/stretchr/testify/require"
 
-	upgradetypes "cosmossdk.io/x/upgrade/types"
-
 	"github.com/cosmos/cosmos-sdk/baseapp"
 	simtestutil "github.com/cosmos/cosmos-sdk/testutil/sims"
 	sdk "github.com/cosmos/cosmos-sdk/types"
 	simulation2 "github.com/cosmos/cosmos-sdk/types/simulation"
 	"github.com/cosmos/cosmos-sdk/x/simulation"
 	simcli "github.com/cosmos/cosmos-sdk/x/simulation/client/cli"
+	upgradetypes "github.com/cosmos/cosmos-sdk/x/upgrade/types"
 
 	kiichain "github.com/kiichain/kiichain/v7/app"
 	kiihelpers "github.com/kiichain/kiichain/v7/app/helpers"
@@ -48,7 +47,6 @@ func BenchmarkFullAppSimulation(b *testing.B) {
 	app := kiichain.NewKiichainApp(
 		logger,
 		db,
-		nil,
 		true,
 		map[int64]bool{},
 		kiichain.DefaultNodeHome,
