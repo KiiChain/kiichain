@@ -85,6 +85,7 @@ import (
 	v8_0_3 "github.com/kiichain/kiichain/v7/app/upgrades/v8_0_3"
 	v8_0_4 "github.com/kiichain/kiichain/v7/app/upgrades/v8_0_4"
 	v8_0_5 "github.com/kiichain/kiichain/v7/app/upgrades/v8_0_5"
+	v8_0_6 "github.com/kiichain/kiichain/v7/app/upgrades/v8_0_6"
 	"github.com/kiichain/kiichain/v7/client/docs"
 )
 
@@ -103,6 +104,7 @@ var (
 		v8_0_3.Upgrade,
 		v8_0_4.Upgrade,
 		v8_0_5.Upgrade,
+		v8_0_6.Upgrade,
 	}
 )
 

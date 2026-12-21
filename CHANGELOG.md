@@ -1,6 +1,8 @@
 # CHANGELOG
 
-## Unreleased
+## v8.0.6
+
+- Register the `v8.0.6` upgrade handler, which runs pending module migrations
 
 ## v8.0.5
 
