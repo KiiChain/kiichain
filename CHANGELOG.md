@@ -11,7 +11,7 @@
 
 ### Changed
 
-- Send tokens slashed from validators, unbonding delegations, and redelegations to the community pool instead of burning them, so slashing no longer reduces total supply. Each redirected slash emits a `slash_to_community_pool` event (`pool`, `amount`) in place of the bank `burn` event. The Cosmos SDK `slash` event still reports the amount under `burned_coins`, because x/slashing does not know the bank keeper redirected the burn: from `v9.0.0` that field means the amount slashed, and indexers should read `slash_to_community_pool` for where the tokens went
+- Send tokens slashed from validators, unbonding delegations, and redelegations to the community pool instead of burning them, so slashing no longer reduces total supply. Each redirected slash emits a `slash_to_community_pool` event (`pool`, `amount`) in place of the bank `burn` event
 
 ### Removed
 

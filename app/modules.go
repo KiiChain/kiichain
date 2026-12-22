@@ -224,6 +224,9 @@ func orderBeginBlockers() []string {
 
 func orderEndBlockers() []string {
 	return []string{
+		// x/bank must run first (cosmos-sdk v0.54 upgrade guide), so it settles
+		// object-store state before any other module reads balances.
+		banktypes.ModuleName,
 		govtypes.ModuleName,
 		stakingtypes.ModuleName,
 		ibcexported.ModuleName,
@@ -232,7 +235,6 @@ func orderEndBlockers() []string {
 		pfmroutertypes.ModuleName,
 		ratelimittypes.ModuleName,
 		authtypes.ModuleName,
-		banktypes.ModuleName,
 
 		// EVM modules
 		erc20types.ModuleName,

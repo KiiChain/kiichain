@@ -61,14 +61,3 @@ curl -s http://localhost:26657/status | jq '.result.sync_info | {latest_block_he
 ```
 
 The node should log `Upgrade v9.0.0 complete` at the upgrade height and keep producing blocks.
-
-## 4. Notes for explorers and indexers
-
-From `v9.0.0`, slashed tokens go to the community pool instead of being burned, so slashing no longer reduces total supply. A slash now emits:
-
-```text
-slash                    address=… reason=missing_signature burned_coins=1000000000000000000
-slash_to_community_pool  pool=bonded_tokens_pool amount=1000000000000000000akii
-```
-
-There is no bank `burn` event. The `burned_coins` attribute comes from the Cosmos SDK `x/slashing` module, which does not know the burn was redirected: read it as the amount slashed, and use `slash_to_community_pool` for where the tokens went.
