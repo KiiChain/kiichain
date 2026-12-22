@@ -7,6 +7,7 @@
 - Replace timed linear `ReleaseSchedule` emissions in `x/rewards` with continuous inflation-based utility rewards driven by bonded ratio: `inflation = clamp((1 - bonded/goal) × rate_change × bonded, min, max)`, amount = `inflation × supply_base / blocks_per_year`, capped at the rewards module account bank balance (a short balance pays only what is there; an empty balance skips the block). Adds staking `BondedRatio` dependency and gov params `goal_bonded`, `inflation_min`, `inflation_max`, `inflation_rate_change` (default `0.13`), `blocks_per_year` (default `15778800` for 2s blocks), and `supply_base` (default `0` disables emissions; notional emission scale, not chain total supply). Fund the module with a bank send to its account, then enable via gov `MsgUpdateParams`. Proto package is `kiichain.rewards.v1`; mainnet `v1beta1` types stay registered. Bumps the x/rewards consensus version from 1 to 2 with a store migration that drops the `ReleaseSchedule` state and backfills the inflation params
 - Emit `update_params` and `reward_distributed` events from x/rewards (`reward_distributed` includes `inflation_rate` and `bonded_ratio`)
 - Add x/rewards v2 E2E coverage: default params keep emissions off, a funded pool does not emit while `supply_base` is `0`, each emitting block's `reward_distributed` event matches the curve for the live params and bonded ratio and the pool/`total_released` change by exactly that amount, setting `supply_base` back to `0` stops emissions with funds kept in the pool, and the legacy `v1beta1` reward-pool query reports the module balance. The REST regression test now covers the `v1` rewards endpoints alongside the legacy `v1beta1` ones
+- Add a `v9.0.0` upgrade that runs the module migrations for the cosmos/evm v0.7.5, cosmos-sdk v0.54, ibc-go v11, and wasmd v0.70 bumps, including the x/rewards v1 → v2 migration. It needs no store upgrades: only the `x/vm` and `x/feemarket` transient stores change, into the `x/vm` object store
 
 ### Changed
 
@@ -19,6 +20,18 @@
 ### Docs
 
 - Rewrite the `x/rewards` README for inflation-based emissions: emission formula and curve shape, params and validation, begin-block steps, module account address, funding in `token_denom`, enable/disable governance proposals, queries, events, the legacy `v1beta1` API, and the v1 → v2 migration
+- Add operator instructions for the `v9.0.0` upgrade, including the `mempool.type = "app"` switch at the halt height
+- Document the vendored `third_party` IBC middleware sources and local patches
+
+### Fixed
+
+- Run the ante handlers in PrepareProposal (drop `NoCheckProposalTxVerifier`) so expired timeout txs are dropped from proposals (GHSA-w34r-rx2v-f69q)
+- Hydrate the EVM globals at startup through the `x/vm` module registered in the module manager, so it shares the module's `sync.Once` with `PreBlock`. A second module instance configured the EVM twice and panicked (`duplicate activation`) on every restart above height 1
+
+### Dependencies
+
+- Migrate onto cosmos/evm v0.7.5 following the [v0.6.x to v0.7.0 migration guide](https://github.com/cosmos/evm/blob/v0.7.3/docs/migrations/v0.6.x_to_v0.7.0.md): Go 1.26.6, cosmos-sdk v0.54.5, cometbft v0.39.4, ibc-go v11.2.0, wasmd v0.70.4 (wasmvm stays at v3.0.10; the Docker builder and `goreleaser-cross` images move to Go 1.26), go-ethereum `v1.17.2-cosmos-0`, Krakatoa mempool, sequential execution (BlockSTM left off), precisebank removed, fee-abstraction refunds kept. `kiichaind init` sets `mempool.type = "app"` because Krakatoa rejects the CometBFT `"flood"` default
+- [EVM](https://github.com/KiiChain/evm) fork bump from `v0.6.7-fork.1` to `v0.7.6-fork.1` (from the private `KiiChain/evm-private`): cosmos/evm `v0.7.5` with the Kii fee-refund and non-base account patches.
 
 ## v8.0.5
 

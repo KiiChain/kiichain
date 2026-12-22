@@ -16,10 +16,11 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
+      - uses: actions/checkout@v4
       - uses: actions/setup-go@v5
         with:
-          go-version: 1.25.x
-      - uses: actions/checkout@v4
+          go-version-file: 'go.mod'
+          cache: true
 
       - uses: ./.github/actions/private-go-modules
         with:

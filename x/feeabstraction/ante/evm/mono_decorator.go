@@ -1,5 +1,5 @@
 // This file is based on the Cosmos EVM package
-// The original implementation can be found at: `https://github.com/cosmos/evm/blob/main/ante/evm/mono_decorator.go`
+// The original implementation can be found at: `https://github.com/cosmos/evm/blob/v0.7.5/ante/evm/mono_decorator.go`
 // These are the main changes to the original implementation:
 // - VerifyIfAccountExists has been moved up, this ensures that the account is created before the transaction is processed
 // - After gas consumption, the fees are converted using the fee abstraction module
@@ -7,14 +7,15 @@
 // - VerifyAccountBalance will check if the user has enough balance to pay for the transaction value (before was fee + value)
 // - The key ContextPaidFeesKey is defined on the context to store the paid fees, this is used to refund the gas under the evm module
 //   - EVM module counterpart is defined under `x/vm/keeper/gas.go`
-
 package evm
 
 import (
+	"fmt"
 	"math"
 	"math/big"
 
 	"github.com/ethereum/go-ethereum/common"
+	"github.com/ethereum/go-ethereum/core/txpool"
 	ethtypes "github.com/ethereum/go-ethereum/core/types"
 
 	errorsmod "cosmossdk.io/errors"
@@ -26,7 +27,6 @@ import (
 
 	evmante "github.com/cosmos/evm/ante/evm"
 	anteinterfaces "github.com/cosmos/evm/ante/interfaces"
-	"github.com/cosmos/evm/mempool/txpool"
 	feemarkettypes "github.com/cosmos/evm/x/feemarket/types"
 	evmkeeper "github.com/cosmos/evm/x/vm/keeper"
 	evmtypes "github.com/cosmos/evm/x/vm/types"
@@ -95,7 +95,7 @@ func (md MonoDecorator) AnteHandle(ctx sdk.Context, tx sdk.Tx, simulate bool, ne
 	evmDenom := evmtypes.GetEVMCoinDenom()
 
 	// 1. setup ctx
-	ctx, err = evmante.SetupContextAndResetTransientGas(ctx, tx, md.evmKeeper)
+	ctx, err = evmante.SetupContextAndResetTransientGas(ctx, tx)
 	if err != nil {
 		return ctx, err
 	}
@@ -106,15 +106,14 @@ func (md MonoDecorator) AnteHandle(ctx sdk.Context, tx sdk.Tx, simulate bool, ne
 		return ctx, err
 	}
 
-	// NOTE: the protocol does not support multiple EVM messages currently so
-	// this loop will complete after the first message.
+	// NOTE: the protocol does not support multiple EVM messages currently,
+	// so the tx must carry exactly one MsgEthereumTx.
 	msgs := tx.GetMsgs()
 	if len(msgs) != 1 {
 		return ctx, errorsmod.Wrapf(errortypes.ErrInvalidRequest, "expected 1 message, got %d", len(msgs))
 	}
-	msgIndex := 0
 
-	ethMsg, ethTx, err := evmtypes.UnpackEthMsg(msgs[msgIndex])
+	ethMsg, ethTx, err := evmtypes.UnpackEthMsg(msgs[0])
 	if err != nil {
 		return ctx, err
 	}
@@ -135,7 +134,6 @@ func (md MonoDecorator) AnteHandle(ctx sdk.Context, tx sdk.Tx, simulate bool, ne
 	}
 
 	chainConfig := evmtypes.GetEthChainConfig()
-
 	if err := txpool.ValidateTransaction(ethTx, &header, decUtils.Signer, &txpool.ValidationOptions{
 		Config:  chainConfig,
 		Accept:  AcceptedTxType,
@@ -161,12 +159,13 @@ func (md MonoDecorator) AnteHandle(ctx sdk.Context, tx sdk.Tx, simulate bool, ne
 		}
 	}
 
-	if ethTx.Type() == ethtypes.DynamicFeeTxType && decUtils.BaseFee != nil {
+	if ethTx.Type() >= ethtypes.DynamicFeeTxType && decUtils.BaseFee != nil {
 		// If the base fee is not empty, we compute the effective gas price
 		// according to current base fee price. The gas limit is specified
 		// by the user, while the price is given by the minimum between the
 		// max price paid for the entire tx, and the sum between the price
-		// for the tip and the base fee.
+		// for the tip and the base fee. Applies to every type from
+		// DynamicFeeTxType up (dynamic fee, blob and set-code txs).
 		feeAmt = ethMsg.GetEffectiveFee(decUtils.BaseFee)
 		fee = sdkmath.LegacyNewDecFromBigInt(feeAmt)
 	}
@@ -177,41 +176,40 @@ func (md MonoDecorator) AnteHandle(ctx sdk.Context, tx sdk.Tx, simulate bool, ne
 	}
 
 	// 4. validate msg contents
-	if err := evmante.ValidateMsg(
-		decUtils.EvmParams,
-		ethTx,
-	); err != nil {
+	if err := evmante.ValidateMsg(decUtils.EvmParams, ethTx); err != nil {
 		return ctx, err
 	}
 
-	// 5. signature verification
-	if err := evmante.SignatureVerification(
-		ethMsg,
-		ethTx,
-		decUtils.Signer,
-	); err != nil {
-		return ctx, err
+	// 5. signature verification, memoized in the incarnation cache like the
+	// upstream decorator so a re-executed tx does not redo the ecrecover
+	if v, ok := ctx.GetIncarnationCache(evmante.EthSigVerificationResultCacheKey); ok {
+		if v != nil {
+			cachedErr, ok := v.(error)
+			if !ok {
+				return ctx, fmt.Errorf("unexpected type %T cached under %s, want error", v, evmante.EthSigVerificationResultCacheKey)
+			}
+			return ctx, cachedErr
+		}
+	} else {
+		err = evmante.SignatureVerification(ethMsg, ethTx, decUtils.Signer)
+		ctx.SetIncarnationCache(evmante.EthSigVerificationResultCacheKey, err)
+		if err != nil {
+			return ctx, err
+		}
 	}
 
 	from := ethMsg.GetFrom()
 	fromAddr := common.BytesToAddress(from)
 
+	// 6. account verification
 	// Get the user account, this is used on the account verification process
 	account := md.evmKeeper.GetAccount(ctx, fromAddr)
-	if err := VerifyIfAccountExists(
-		ctx,
-		md.accountKeeper,
-		md.evmKeeper,
-		account,
-		fromAddr,
-	); err != nil {
+	if err := VerifyIfAccountExists(ctx, md.accountKeeper, md.evmKeeper, account, fromAddr); err != nil {
 		return ctx, err
 	}
 
 	// 7. can transfer
 	coreMsg := ethMsg.AsMessage(decUtils.BaseFee)
-
-	// This checks if the user has enough balance to transfer the value (not the fees)
 	if err := evmante.CanTransfer(
 		ctx,
 		md.evmKeeper,
@@ -246,49 +244,24 @@ func (md MonoDecorator) AnteHandle(ctx sdk.Context, tx sdk.Tx, simulate bool, ne
 	}
 
 	// Here the gas is deducted from the user
-	err = evmante.ConsumeFeesAndEmitEvent(
-		ctx,
-		md.evmKeeper,
-		convertedMsgFees,
-		from,
-	)
-	if err != nil {
+	if err := evmante.ConsumeFeesAndEmitEvent(ctx, md.evmKeeper, convertedMsgFees, from); err != nil {
 		return ctx, err
 	}
 
 	// This checks if the user has enough balance
 	// The main change here in comparison to the original implementation is that
 	// we only check if the user has enough balance to pay for the transaction value
-	// fees are ignored at this point and considered paid
+	// fees are ignored at this point and considered paid (possibly in a non-native denom)
 	account = md.evmKeeper.GetAccount(ctx, fromAddr)
-	if err := VerifyAccountBalance(
-		ctx,
-		md.accountKeeper,
-		account,
-		ethTx,
-	); err != nil {
+	if err := VerifyAccountBalance(ctx, md.accountKeeper, account, ethTx); err != nil {
 		return ctx, err
 	}
 
-	gasWanted := evmante.UpdateCumulativeGasWanted(
-		ctx,
-		gas,
-		md.maxGasWanted,
-		decUtils.GasWanted,
-	)
-	decUtils.GasWanted = gasWanted
-
-	minPriority := evmante.GetMsgPriority(
-		ethTx,
-		decUtils.MinPriority,
-		decUtils.BaseFee,
-	)
-	decUtils.MinPriority = minPriority
-
+	decUtils.GasWanted = evmante.UpdateCumulativeGasWanted(ctx, gas, md.maxGasWanted, decUtils.GasWanted)
+	decUtils.MinPriority = evmante.GetMsgPriority(ethTx, decUtils.MinPriority, decUtils.BaseFee)
 	// Update the fee to be paid for the tx adding the fee specified for the
 	// current message.
 	decUtils.TxFee.Add(decUtils.TxFee, ethMsg.GetFee())
-
 	// Update the transaction gas limit adding the gas specified in the
 	// current message.
 	decUtils.TxGasLimit += gas
@@ -297,39 +270,16 @@ func (md MonoDecorator) AnteHandle(ctx sdk.Context, tx sdk.Tx, simulate bool, ne
 	acc := md.accountKeeper.GetAccount(ctx, from)
 	if acc == nil {
 		// safety check: shouldn't happen
-		return ctx, errorsmod.Wrapf(
-			errortypes.ErrUnknownAddress,
-			"account %s does not exist",
-			from,
-		)
+		return ctx, errorsmod.Wrapf(errortypes.ErrUnknownAddress, "account %s does not exist", from)
 	}
-
 	if err := evmante.IncrementNonce(ctx, md.accountKeeper, acc, ethTx.Nonce()); err != nil {
 		return ctx, err
 	}
 
-	// 10. gas wanted
-	if err := evmante.CheckGasWanted(ctx, md.feeMarketKeeper, tx, decUtils.Rules.IsLondon, md.feemarketParams); err != nil {
-		return ctx, err
-	}
+	// 10. emit events
+	evmante.EmitTxHashEvent(ctx, ethMsg, uint64(ctx.TxIndex()))
 
-	// 11. emit events
-	txIdx := uint64(msgIndex)
-	evmante.EmitTxHashEvent(ctx, ethMsg, decUtils.BlockTxIndex, txIdx)
-
-	ctx.Logger().Debug(
-		"processed EVM message",
-		"msg_index", txIdx,
-		"from", from,
-		"gas_wanted", decUtils.GasWanted,
-		"gas_limit", gas,
-		"fee", decUtils.TxFee,
-		"min_priority", decUtils.MinPriority,
-		"base_fee", decUtils.BaseFee,
-		"tx_type", ethTx.Type(),
-		"paid_fees", convertedMsgFees,
-	)
-
+	// 11. tx fee and block gas limit checks
 	if err := evmante.CheckTxFee(txFeeInfo, decUtils.TxFee, decUtils.TxGasLimit); err != nil {
 		return ctx, err
 	}
@@ -339,7 +289,7 @@ func (md MonoDecorator) AnteHandle(ctx sdk.Context, tx sdk.Tx, simulate bool, ne
 		return ctx, err
 	}
 
-	// Define the fee on the context for gas refunding
+	// Define the fee on the context for gas refunding, in the denom that was paid
 	ctx = ctx.WithValue(evmkeeper.ContextPaidFeesKey{}, convertedMsgFees)
 
 	// The MsgEthereumTx handler only executes a tx recorded here, which is how

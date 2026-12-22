@@ -66,7 +66,7 @@ func setupRedelegationSlash(
 
 	height := app.LastBlockHeight() + 1
 	blockTime := time.Now().UTC()
-	ctx := app.NewUncachedContext(false, cmtproto.Header{Height: height, ChainID: app.ChainID(), Time: blockTime})
+	ctx := app.NewUncachedContext(false, cmtproto.Header{Height: height, ChainID: app.ChainID(), Time: blockTime}) //nolint:staticcheck // SA1019: writes straight to the committed store, which NewNextBlockContext does not
 	funder := funderAcc.GetAddress()
 
 	// Validator A is the genesis validator, create validator B
@@ -155,7 +155,7 @@ func finalizeWithDoubleSign(t *testing.T, s slashSetup) error {
 	_, err = s.app.Commit()
 	require.NoError(t, err)
 
-	ctx := s.app.NewUncachedContext(false, cmtproto.Header{Height: s.height + 2})
+	ctx := s.app.NewUncachedContext(false, cmtproto.Header{Height: s.height + 2}) //nolint:staticcheck // SA1019: writes straight to the committed store, which NewNextBlockContext does not
 	require.True(t, s.app.SlashingKeeper.IsTombstoned(ctx, s.srcCons), "double-sign evidence must be processed")
 	return nil
 }

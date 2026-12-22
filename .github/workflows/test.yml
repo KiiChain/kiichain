@@ -23,8 +23,7 @@ jobs:
           token: ${{ secrets.KIICHAIN_PRIVATE_MODULES_TOKEN }}
       - uses: actions/setup-go@v5
         with:
-          go-version: "1.25"
-          check-latest: true
+          go-version-file: 'go.mod'
           cache: true
           cache-dependency-path: go.sum
       - uses: technote-space/get-diff-action@v6.1.2
@@ -38,6 +37,7 @@ jobs:
             **/go.sum
             **/Makefile
             Makefile
+            .github/codecov.yml
       - uses: actions/cache@v4.2.0
         with:
           path: |
@@ -56,23 +56,16 @@ jobs:
         shell: bash
         run: |
           go test -tags=test -coverprofile=profile-wasmbinding.txt -covermode=atomic ./wasmbinding/...
-      - name: rewards coverage (test build tag)
-        if: env.GIT_DIFF
-        run: |
-          go test -tags=test -coverprofile=profile-rewards.txt -covermode=atomic ./x/rewards/...
       - uses: actions/upload-artifact@v4
         if: env.GIT_DIFF
         with:
           name: "${{ github.sha }}-coverage"
-          path: |
-            ./profile.txt
-            ./profile-wasmbinding.txt
-            ./profile-rewards.txt
+          path: ./profile.txt
       - name: Upload coverage to Codecov
         uses: codecov/codecov-action@v5.5.5
         if: env.GIT_DIFF
         with:
-          files: ./profile.txt,./profile-wasmbinding.txt,./profile-rewards.txt
+          files: ./profile.txt,./profile-wasmbinding.txt
           token: ${{ secrets.CODECOV_TOKEN }}
 
   repo-analysis:
