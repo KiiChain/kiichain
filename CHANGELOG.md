@@ -31,7 +31,7 @@
 ### Dependencies
 
 - Migrate onto cosmos/evm v0.7.5 following the [v0.6.x to v0.7.0 migration guide](https://github.com/cosmos/evm/blob/v0.7.3/docs/migrations/v0.6.x_to_v0.7.0.md): Go 1.26.6, cosmos-sdk v0.54.5, cometbft v0.39.4, ibc-go v11.2.0, wasmd v0.70.4 (wasmvm stays at v3.0.10; the Docker builder and `goreleaser-cross` images move to Go 1.26), go-ethereum `v1.17.2-cosmos-0`, Krakatoa mempool, sequential execution (BlockSTM left off), precisebank removed, fee-abstraction refunds kept. `kiichaind init` sets `mempool.type = "app"` because Krakatoa rejects the CometBFT `"flood"` default
-- [EVM](https://github.com/KiiChain/evm) fork bump from `v0.6.6-fork.1` to [v0.7.5-fork.1](https://github.com/KiiChain/evm/releases/tag/v0.7.5-fork.1): cosmos/evm `v0.7.5` with the Kii fee-refund and non-base account patches. The 20-byte withdraw address and EIP-712 chain id patches were dropped: GHSA-792f-p698-4rg8 covers the first, and the second never applied to `<name>_<id>-<rev>` chain ids
+- [EVM](https://github.com/KiiChain/evm) fork bump from `v0.6.7-fork.1` to `v0.7.6-fork.1` (from the private `KiiChain/evm-private`): cosmos/evm `v0.7.5` with the Kii fee-refund and non-base account patches.
 
 ## v8.0.5
 
