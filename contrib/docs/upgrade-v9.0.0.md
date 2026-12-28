@@ -1,6 +1,6 @@
 # Upgrade to v9.0.0
 
-Operator instructions for the `v9.0.0` software upgrade. This release moves Kiichain onto cosmos/evm v0.7.5, cosmos-sdk v0.54, CometBFT v0.39, ibc-go v11, and wasmd v0.70.
+Operator instructions for the `v9.0.0` software upgrade. This release moves Kiichain onto cosmos/evm v0.8.1, cosmos-sdk v0.55, CometBFT v0.40, ibc-go v11.3, and wasmd v0.80.
 
 This is a governance upgrade. The chain halts at the height in the `MsgSoftwareUpgrade` plan named `v9.0.0`, and every node switches to the `v9.0.0` binary at that height.
 
@@ -8,7 +8,7 @@ This is a governance upgrade. The chain halts at the height in the `MsgSoftwareU
 | --- | --- |
 | Upgrade name | `v9.0.0` |
 | Upgrade height | _from the governance proposal_ |
-| Go version (source builds) | 1.26.6 or newer |
+| Go version (source builds) | 1.26.12 or newer |
 | Required `config.toml` change | `[mempool] type = "app"` |
 
 ## 1. Install the binary
@@ -51,6 +51,8 @@ If Cosmovisor or a systemd `Restart=` policy already started `v9.0.0` and the no
 
 New nodes created with `kiichaind init` from `v9.0.0` already have `type = "app"`.
 
+No other `config.toml` change is needed for CometBFT v0.40. Its new defaults, such as the larger `max_tx_bytes`, apply only to newly generated configs.
+
 ## 3. Verify
 
 ```bash
@@ -61,3 +63,10 @@ curl -s http://localhost:26657/status | jq '.result.sync_info | {latest_block_he
 ```
 
 The node should log `Upgrade v9.0.0 complete` at the upgrade height and keep producing blocks.
+
+## 4. Changes visible to clients and validators
+
+- `x/params` is removed and its store is deleted. Legacy `ParameterChangeProposal` proposals and the `kiichaind tx gov submit-legacy-proposal param-change` command no longer exist; change module params with a governance proposal carrying the module's `MsgUpdateParams`.
+- `SIGN_MODE_TEXTUAL` is no longer accepted. Wallets and scripts that sign with it must use `SIGN_MODE_DIRECT` or `SIGN_MODE_LEGACY_AMINO_JSON`.
+- Validators can rotate their consensus key without unbonding with `MsgRotateConsPubKey` (`kiichaind tx staking rotate-cons-pub-key`). Each rotation burns the staking `key_rotation_fee`, set to 1 KII by this upgrade, and a validator can rotate once per unbonding period. Indexers that key validators by consensus address should expect it to change.
+- A staking `MsgUpdateParams` proposal submitted before the upgrade carries params without `key_rotation_fee`, so if it executes after the upgrade it fails with `invalid denom`. Do not leave a staking params proposal in voting across the upgrade height; resubmit it afterwards with `key_rotation_fee` set in the bond denom (`akii`).

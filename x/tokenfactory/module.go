@@ -29,7 +29,6 @@ import (
 	simtypes "github.com/cosmos/cosmos-sdk/types/simulation"
 
 	"github.com/kiichain/kiichain/v7/x/tokenfactory/client/cli"
-	"github.com/kiichain/kiichain/v7/x/tokenfactory/exported"
 	"github.com/kiichain/kiichain/v7/x/tokenfactory/keeper"
 	v2 "github.com/kiichain/kiichain/v7/x/tokenfactory/migrations/v2"
 	simulation "github.com/kiichain/kiichain/v7/x/tokenfactory/simulation"
@@ -114,8 +113,6 @@ type AppModule struct {
 	keeper        keeper.Keeper
 	accountKeeper types.AccountKeeper
 	bankKeeper    types.BankKeeper
-
-	legacySubspace exported.Subspace
 }
 
 // IsAppModule implements module.AppModule.
@@ -128,16 +125,12 @@ func NewAppModule(
 	keeper keeper.Keeper,
 	accountKeeper types.AccountKeeper,
 	bankKeeper types.BankKeeper,
-
-	// legacySubspace is used solely for migration of x/params managed parameters
-	legacySubspace exported.Subspace,
 ) AppModule {
 	return AppModule{
 		AppModuleBasic: NewAppModuleBasic(),
 		keeper:         keeper,
 		accountKeeper:  accountKeeper,
 		bankKeeper:     bankKeeper,
-		legacySubspace: legacySubspace,
 	}
 }
 

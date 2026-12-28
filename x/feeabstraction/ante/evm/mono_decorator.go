@@ -182,20 +182,10 @@ func (md MonoDecorator) AnteHandle(ctx sdk.Context, tx sdk.Tx, simulate bool, ne
 
 	// 5. signature verification, memoized in the incarnation cache like the
 	// upstream decorator so a re-executed tx does not redo the ecrecover
-	if v, ok := ctx.GetIncarnationCache(evmante.EthSigVerificationResultCacheKey); ok {
-		if v != nil {
-			cachedErr, ok := v.(error)
-			if !ok {
-				return ctx, fmt.Errorf("unexpected type %T cached under %s, want error", v, evmante.EthSigVerificationResultCacheKey)
-			}
-			return ctx, cachedErr
-		}
-	} else {
-		err = evmante.SignatureVerification(ethMsg, ethTx, decUtils.Signer)
-		ctx.SetIncarnationCache(evmante.EthSigVerificationResultCacheKey, err)
-		if err != nil {
-			return ctx, err
-		}
+	if err := verifyEthSigCached(ctx, func() error {
+		return evmante.SignatureVerification(ethMsg, ethTx, decUtils.Signer)
+	}); err != nil {
+		return ctx, err
 	}
 
 	from := ethMsg.GetFrom()
@@ -298,4 +288,27 @@ func (md MonoDecorator) AnteHandle(ctx sdk.Context, tx sdk.Tx, simulate bool, ne
 	md.evmKeeper.SetAnteVerifiedSender(ctx, ethTx.Hash(), fromAddr)
 
 	return next(ctx, tx, simulate)
+}
+
+// verifyEthSigCached mirrors the unexported cosmos/evm v0.8 helper of the same
+// name. It skips verify when ctx.IsSigverifyTx() is false (the app signalled
+// that these tx bytes were already verified, as x/auth does), and otherwise
+// memoizes the result in the incarnation cache.
+func verifyEthSigCached(ctx sdk.Context, verify func() error) error {
+	if !ctx.IsSigverifyTx() {
+		return nil
+	}
+	if v, ok := ctx.GetIncarnationCache(evmante.EthSigVerificationResultCacheKey); ok {
+		if v == nil {
+			return nil
+		}
+		cachedErr, ok := v.(error)
+		if !ok {
+			return fmt.Errorf("unexpected type %T cached under %s, want error", v, evmante.EthSigVerificationResultCacheKey)
+		}
+		return cachedErr
+	}
+	err := verify()
+	ctx.SetIncarnationCache(evmante.EthSigVerificationResultCacheKey, err)
+	return err
 }

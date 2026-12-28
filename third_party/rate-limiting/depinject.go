@@ -11,7 +11,6 @@ import (
 
 	"github.com/cosmos/cosmos-sdk/codec"
 	authtypes "github.com/cosmos/cosmos-sdk/x/auth/types"
-	paramstypes "github.com/cosmos/cosmos-sdk/x/params/types"
 )
 
 var _ depinject.OnePerModuleType = AppModule{}
@@ -31,7 +30,6 @@ type ModuleInputs struct {
 	Config       *modulev1.Module
 	Cdc          codec.Codec
 	StoreService store.KVStoreService
-	Subspace     paramstypes.Subspace
 	BankKeeper   types.BankKeeper
 }
 
@@ -51,7 +49,6 @@ func ProvideModule(in ModuleInputs) ModuleOutputs {
 	k := keeper.NewKeeper(
 		in.Cdc,
 		in.StoreService,
-		in.Subspace,
 		authority.String(),
 		in.BankKeeper,
 		nil,

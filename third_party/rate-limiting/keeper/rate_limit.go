@@ -113,7 +113,10 @@ func (k Keeper) AddRateLimit(ctx sdk.Context, msg *types.MsgAddRateLimit) error 
 		Flow:  &flow,
 	})
 
-	return nil
+	// RemoveRateLimit keeps the pending send/receive markers, so clear them here:
+	// a late timeout or error ack for a packet of the removed quota must not
+	// subtract from the new quota's flow.
+	return k.ResetRateLimit(ctx, msg.Denom, msg.ChannelOrClientId)
 }
 
 // Updates an existing rate limit. Fails if the rate limit doesn't exist
@@ -147,7 +150,10 @@ func (k Keeper) UpdateRateLimit(ctx sdk.Context, msg *types.MsgUpdateRateLimit) 
 		Flow:  &flow,
 	})
 
-	return nil
+	// The flow restarts at zero, so the pending markers of packets counted in the
+	// old flow must go too: otherwise a late timeout of an old send would undo
+	// outflow counted against the new quota.
+	return k.ResetRateLimit(ctx, msg.Denom, msg.ChannelOrClientId)
 }
 
 // Reset the rate limit after expiration

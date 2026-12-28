@@ -16,10 +16,8 @@ import (
 	banktypes "github.com/cosmos/cosmos-sdk/x/bank/types"
 	"github.com/cosmos/cosmos-sdk/x/genutil"
 	genutiltypes "github.com/cosmos/cosmos-sdk/x/genutil/types"
-	govmigrv3 "github.com/cosmos/cosmos-sdk/x/gov/migrations/v3"
-	govmigrv4 "github.com/cosmos/cosmos-sdk/x/gov/migrations/v4"
 	govtypes "github.com/cosmos/cosmos-sdk/x/gov/types"
-	govlegacytypes "github.com/cosmos/cosmos-sdk/x/gov/types/v1beta1"
+	govv1 "github.com/cosmos/cosmos-sdk/x/gov/types/v1"
 	stakingtypes "github.com/cosmos/cosmos-sdk/x/staking/types"
 
 	evmtypes "github.com/cosmos/evm/x/vm/types"
@@ -127,6 +125,8 @@ func modifyGenesis(path, moniker, amountStr string, addrAll []sdk.AccAddress, de
 
 	stakingGenState := stakingtypes.GetGenesisStateFromAppState(cdc, appState)
 	stakingGenState.Params.BondDenom = denom
+	// x/staking (SDK v0.55) requires the key rotation fee in the bond denom
+	stakingGenState.Params.KeyRotationFee = sdk.NewCoin(denom, stakingGenState.Params.KeyRotationFee.Amount)
 	stakingGenStateBz, err := cdc.MarshalJSON(stakingGenState)
 	if err != nil {
 		return fmt.Errorf("failed to marshal staking genesis state: %s", err)
@@ -142,21 +142,15 @@ func modifyGenesis(path, moniker, amountStr string, addrAll []sdk.AccAddress, de
 	votingPeriod := 15 * time.Second
 	expeditedVoting := 13 * time.Second
 
-	govStateLegacy := govlegacytypes.NewGenesisState(1,
-		govlegacytypes.NewDepositParams(sdk.NewCoins(sdk.NewCoin(denom, amnt)), maxDepositPeriod),
-		govlegacytypes.NewVotingParams(votingPeriod),
-		govlegacytypes.NewTallyParams(quorum, threshold, govlegacytypes.DefaultVetoThreshold),
-	)
-
-	govStateV3, err := govmigrv3.MigrateJSON(govStateLegacy)
-	if err != nil {
-		return fmt.Errorf("failed to migrate v1beta1 gov genesis state to v3: %w", err)
-	}
-
-	govStateV4, err := govmigrv4.MigrateJSON(govStateV3)
-	if err != nil {
-		return fmt.Errorf("failed to migrate v1beta1 gov genesis state to v4: %w", err)
-	}
+	// Cosmos SDK v0.55 removed the x/gov genesis migrations, so the v1 gov
+	// genesis is built directly instead of migrating a v1beta1 one.
+	govStateV4 := govv1.DefaultGenesisState()
+	govStateV4.Params.MinDeposit = sdk.NewCoins(sdk.NewCoin(denom, amnt))
+	govStateV4.Params.MaxDepositPeriod = &maxDepositPeriod
+	govStateV4.Params.VotingPeriod = &votingPeriod
+	govStateV4.Params.Quorum = quorum.String()
+	govStateV4.Params.Threshold = threshold.String()
+	govStateV4.Params.VetoThreshold = govv1.DefaultVetoThreshold.String()
 
 	govStateV4.Params.ExpeditedVotingPeriod = &expeditedVoting
 	govStateV4.Params.ExpeditedMinDeposit = sdk.NewCoins(sdk.NewCoin(denom, amnt)) // same as normal for testing
