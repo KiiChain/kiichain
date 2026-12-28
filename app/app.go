@@ -88,6 +88,7 @@ import (
 	v8_0_3 "github.com/kiichain/kiichain/v7/app/upgrades/v8_0_3"
 	v8_0_4 "github.com/kiichain/kiichain/v7/app/upgrades/v8_0_4"
 	v8_0_5 "github.com/kiichain/kiichain/v7/app/upgrades/v8_0_5"
+	v8_0_6 "github.com/kiichain/kiichain/v7/app/upgrades/v8_0_6"
 	v9_0 "github.com/kiichain/kiichain/v7/app/upgrades/v9_0"
 	"github.com/kiichain/kiichain/v7/client/docs"
 	rewardstypes "github.com/kiichain/kiichain/v7/x/rewards/types"
@@ -108,6 +109,7 @@ var (
 		v8_0_3.Upgrade,
 		v8_0_4.Upgrade,
 		v8_0_5.Upgrade,
+		v8_0_6.Upgrade,
 		v9_0.Upgrade,
 	}
 )
