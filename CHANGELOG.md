@@ -11,6 +11,7 @@
 
 ### Changed
 
+- Disable vesting account creation at the `x/auth/vesting` Msg service, which now rejects `MsgCreateVestingAccount`, `MsgCreatePeriodicVestingAccount`, and `MsgCreatePermanentLockedAccount`. The ante handler only rejects them in txs and inside `authz.MsgExec`, so messages dispatched after it (gov proposals, ICA host txs, wasm contract messages, and `authz.MsgExec` sent by any of those) could still create them
 - Skip the Ethereum signature check in the fee-abstraction EVM `MonoDecorator` when `ctx.IsSigverifyTx()` is false, and memoize it in the incarnation cache otherwise, matching `verifyEthSigCached` in the cosmos/evm v0.8 decorator
 - Add the `key_rotation_fee_pool` module account (burner), which the cosmos-sdk v0.55 `x/staking` keeper requires for consensus key rotation fees
 - Send tokens slashed from validators, unbonding delegations, and redelegations to the community pool instead of burning them, so slashing no longer reduces total supply. Each redirected slash emits a `slash_to_community_pool` event (`pool`, `amount`) in place of the bank `burn` event
@@ -36,7 +37,7 @@
 
 ### Dependencies
 
-- Migrate onto cosmos/evm v0.8.1 following the [v0.6.x to v0.7.0](https://github.com/cosmos/evm/blob/v0.7.3/docs/migrations/v0.6.x_to_v0.7.0.md) and v0.7.x to v0.8.0 migration guides: Go 1.26.12, cosmos-sdk v0.55.2, cometbft v0.40.1, ibc-go v11.3.0, wasmd v0.80.0 (wasmvm stays at v3.0.10; the Docker builder and `goreleaser-cross` images move to Go 1.26, and the release targets pre-fetch the go.mod toolchain because `goreleaser-cross` stops at 1.26.10), go-ethereum `v1.17.2-cosmos-0`, Krakatoa mempool, sequential execution (BlockSTM left off), precisebank removed, fee-abstraction refunds kept. `kiichaind init` sets `mempool.type = "app"` because Krakatoa rejects the CometBFT `"flood"` default
+- Migrate onto cosmos/evm v0.8.1 following the [v0.6.x to v0.7.0](https://github.com/cosmos/evm/blob/v0.7.3/docs/migrations/v0.6.x_to_v0.7.0.md) and v0.7.x to v0.8.0 migration guides: Go 1.26.12, cosmos-sdk v0.55.2, cometbft v0.40.1, ibc-go v11.3.0, wasmd v0.80.0 (wasmvm stays at v3.0.10; the Docker builder and `goreleaser-cross` images move to Go 1.26, and the release targets download the go.mod toolchain and switch to it once in the release image with a writable module cache, so the read-only release container finds it ready, because `goreleaser-cross` stops at 1.26.10), go-ethereum `v1.17.2-cosmos-0`, Krakatoa mempool, sequential execution (BlockSTM left off), precisebank removed, fee-abstraction refunds kept. `kiichaind init` sets `mempool.type = "app"` because Krakatoa rejects the CometBFT `"flood"` default
 - [EVM](https://github.com/KiiChain/evm) fork bump from `v0.6.7-fork.1` to `v0.8.1-fork.1` (from the private `KiiChain/evm-private`): cosmos/evm `v0.8.0` with the Kii fee-refund and non-base account patches.
 
 ## v8.0.5
