@@ -7,9 +7,10 @@ import (
 
 	"github.com/ethereum/go-ethereum/common"
 	"github.com/ethereum/go-ethereum/common/hexutil"
+	"github.com/ethereum/go-ethereum/core/tracing"
 	"github.com/stretchr/testify/require"
 
-	storetypes "cosmossdk.io/store/types"
+	storetypes "github.com/cosmos/cosmos-sdk/store/v2/types"
 
 	"github.com/cosmos/evm/x/vm/statedb"
 	evmtypes "github.com/cosmos/evm/x/vm/types"
@@ -397,7 +398,7 @@ func TestEthCall_ChargesEVMExecutionGas(t *testing.T) {
 	loopCode := common.FromHex("620186a05b600190038060045700")
 	contractAddr := common.HexToAddress("0x000000000000000000000000000000000000c0de")
 	stateDB := statedb.New(ctx, app.EVMKeeper, statedb.NewEmptyTxConfig())
-	stateDB.SetCode(contractAddr, loopCode)
+	stateDB.SetCode(contractAddr, loopCode, tracing.CodeChangeUnspecified)
 	require.NoError(t, stateDB.Commit())
 
 	// Measure the EVM work of the call directly on the keeper
@@ -441,7 +442,7 @@ func TestEthCall_ChargesGasOnRevert(t *testing.T) {
 	// JUMPDEST; PUSH1 0; JUMP
 	contractAddr := common.HexToAddress("0x000000000000000000000000000000000000dead")
 	stateDB := statedb.New(ctx, app.EVMKeeper, statedb.NewEmptyTxConfig())
-	stateDB.SetCode(contractAddr, common.FromHex("5b600056"))
+	stateDB.SetCode(contractAddr, common.FromHex("5b600056"), tracing.CodeChangeUnspecified)
 	require.NoError(t, stateDB.Commit())
 
 	// Give to the sdk a budget

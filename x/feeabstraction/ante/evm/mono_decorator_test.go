@@ -11,11 +11,13 @@ import (
 	"github.com/stretchr/testify/require"
 	"google.golang.org/protobuf/encoding/protowire"
 
+	cmtproto "github.com/cometbft/cometbft/proto/tendermint/types"
+
 	gogoproto "github.com/cosmos/gogoproto/proto"
 
 	"cosmossdk.io/math"
-	storetypes "cosmossdk.io/store/types"
 
+	storetypes "github.com/cosmos/cosmos-sdk/store/v2/types"
 	sdk "github.com/cosmos/cosmos-sdk/types"
 	sdktx "github.com/cosmos/cosmos-sdk/types/tx"
 	"github.com/cosmos/cosmos-sdk/x/auth/signing"
@@ -428,6 +430,9 @@ func TestMonoDecorator(t *testing.T) {
 			// Create a cached context
 			cacheCtx, _ := ctx.CacheContext()
 			cacheCtx = cacheCtx.WithBlockGasMeter(storetypes.NewGasMeter(20000000))
+			cacheCtx = cacheCtx.WithConsensusParams(cmtproto.ConsensusParams{
+				Block: &cmtproto.BlockParams{MaxGas: 100_000_000},
+			})
 
 			// Malleate the context
 			if tc.malleate != nil {
@@ -524,6 +529,10 @@ func TestMonoDecoratorRejectsNonCanonicalEnvelope(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			cacheCtx, _ := ctx.CacheContext()
 			cacheCtx = cacheCtx.WithBlockGasMeter(storetypes.NewGasMeter(20000000)).WithTxBytes(tc.txBytes)
+			// v0.7 reads the block gas limit from the consensus params
+			cacheCtx = cacheCtx.WithConsensusParams(cmtproto.ConsensusParams{
+				Block: &cmtproto.BlockParams{MaxGas: 100_000_000},
+			})
 
 			evmparams := app.EVMKeeper.GetParams(cacheCtx)
 			feeMarketParams := app.FeeMarketKeeper.GetParams(cacheCtx)

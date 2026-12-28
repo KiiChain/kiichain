@@ -25,7 +25,7 @@ BUILDDIR ?= $(CURDIR)/build
 TEST_DOCKER_REPO=cosmos/contrib-kiitest
 
 GO_SYSTEM_VERSION = $(shell go version | cut -c 14- | cut -d' ' -f1 | cut -d'.' -f1-2)
-REQUIRE_GO_VERSION = 1.25
+REQUIRE_GO_VERSION = 1.26
 
 export GO111MODULE = on
 
@@ -234,7 +234,7 @@ goreleaser-build-local:
 		--verbose \
 		--clean
 
-GORELEASER_CROSS_VERSION ?= v1.25.9
+GORELEASER_CROSS_VERSION ?= v1.26.10
 GO_TOOLCHAIN := $(shell sed -n 's/^toolchain //p' go.mod)
 
 # Builds the release binaries without publishing
