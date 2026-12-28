@@ -1,149 +1,294 @@
 # Rewards
 
-The rewards module adds the distribution of rewards from a specific community pool.
-Anyone can fund the pool but to change or initiate a reward distribution, a proposal
-needs to be passed.
+The rewards module pays staking rewards from a prefunded pool. Each block it
+moves tokens from its module account into the `fee_collector`, and
+`x/distribution` then allocates them to validators and delegators in the same
+way as transaction fees.
 
-## Flow:
-1. Fund community pool with reward
-2. Create and pass a proposal to create a release schedule
-3. At the end of every block, a linear % of the reward will be forward to distribution
-4. When the end time of the release is reached, all rewards will have been given away and it will go inactive
+The per-block amount comes from an inflation curve driven by the bonded ratio,
+the same model as cosmos-sdk `x/mint`. **No tokens are minted.** Every token
+paid out must first be sent to the module account, and emissions stop when that
+account is empty.
 
-## Internal state:
-To properly release on time, calculate rewards and keep track, we have a RewardReleaser with the following internal information:
+Emissions are off by default (`supply_base = 0`). Governance turns them on.
+
+## Flow
+
+1. Fund the pool: bank-send tokens to the rewards module account (anyone can do this)
+2. Pass a governance proposal with `MsgUpdateParams` that sets `supply_base > 0`
+3. Each begin-block, release `inflation(bondedRatio) × supply_base / blocks_per_year`
+   into `fee_collector`
+4. Emissions continue until the module account is empty or governance sets
+   `supply_base` back to `0`
+
+The rewards BeginBlocker runs **before** `x/distribution`, so a block's release
+is allocated in that same block. Allocation only accrues rewards in
+`x/distribution`; it does not change account balances. Validators and delegators
+receive the tokens when they withdraw their rewards (for example with
+`kiichaind tx distribution withdraw-rewards`).
+
+### Module account
+
+| Format | Address |
+|---|---|
+| Bech32 | `kii1245yut9zht8q4hz39sd0lzqtzkuw5us5rermc4` |
+| Hex | `0x55684e2ca2bace0adc512c1aff880b15b8ea7214` |
+
+The address is derived from the module name (`rewards`), so it is the same on
+every KiiChain network. It is removed from the bank blocked-address list so it
+can receive plain bank sends.
+
+## Emission formula
+
+```text
+inflation = clamp((1 - bondedRatio/goalBonded) × inflationRateChange × bondedRatio,
+                  inflationMin, inflationMax)
+amount    = truncate(inflation × supplyBase / blocksPerYear)
+pay       = min(amount, moduleBalance)
+```
+
+| Symbol | Source | Meaning |
+|---|---|---|
+| `bondedRatio` | `x/staking` `BondedRatio` | Bonded tokens ÷ total staking-token supply |
+| `goalBonded` | param `goal_bonded` | Target bonded ratio |
+| `inflationRateChange` | param `inflation_rate_change` | Steepness of the curve |
+| `inflationMin` / `inflationMax` | params | Floor and ceiling on the annual emission rate |
+| `supplyBase` | param `supply_base` | Notional base used to size annual provisions |
+| `blocksPerYear` | param `blocks_per_year` | Expected blocks per year |
+| `moduleBalance` | `x/bank` | Rewards module account balance in `token_denom` |
+
+### Curve shape
+
+The unclamped curve is a parabola in `bondedRatio`:
+
+- It is `0` at `bondedRatio = 0` and at `bondedRatio = goalBonded`.
+- It peaks at `bondedRatio = goalBonded / 2` with value
+  `inflationRateChange × goalBonded / 4`.
+- Above `goalBonded` it goes negative, so the clamp returns `inflationMin`.
+
+With the defaults (`goal_bonded = 0.67`, `inflation_rate_change = 0.13`) the
+peak is `0.13 × 0.67 / 4 = 2.1775%`. The default `inflation_max` of `20%` does
+not bind unless `inflation_rate_change` or `goal_bonded` is raised.
+
+The rate grows as the bonded ratio rises toward `goalBonded / 2`, then falls to
+the floor as it approaches `goalBonded`. This differs from `x/mint`, which
+raises inflation when the bonded ratio is low.
+
+### `supply_base` is not the total supply
+
+`annual provision = inflation × supply_base`. `supply_base` is a governance
+knob that sets the scale of emissions. It is **not** read from the chain's
+total supply. It is an integer in base units of `token_denom` (`akii`, 18
+decimals).
+
+### Per-block, not wall-clock
+
+Like `x/mint`, each block releases a fixed share of the annual provision
+(`annual / blocks_per_year`). It does not accrue by elapsed time. If blocks run
+slower than `blocks_per_year` assumes, less is released per calendar year. Keep
+`blocks_per_year` in line with the real block time (default `15778800`, which
+assumes 2s blocks: `60 × 60 × 8766 / 2`).
+
+### Worked example
+
+Defaults, with `supply_base = 1e27` akii (1,000,000,000 KII):
+
+| Bonded ratio | Inflation | Annual provision | Per block |
+|---|---|---|---|
+| 0.335 (peak) | 2.1775% | 21,775,000 KII | ~1.380 KII |
+| 0.50 | ~1.6493% | ~16,492,537 KII | ~1.045 KII |
+| ≥ 0.67 | 0% (floor) | 0 | 0 |
+
+## Begin block
+
+Each block, in order:
+
+1. If `supply_base` is `0`, do nothing.
+2. Read the module account balance in `token_denom`. If it is `0`, do nothing.
+3. Read the bonded ratio from `x/staking`. On error, log it and skip the block.
+4. Compute `amount` and `inflation`. If `amount` is `0`, do nothing.
+5. Cap `amount` at the module balance. A short balance pays what is there.
+6. Send `amount` from the rewards module account to `fee_collector`. On error,
+   log it and skip the block. The chain does not halt.
+7. Add `amount` to `RewardPool.total_released`. If the stored denom differs from
+   `token_denom` (for example after a governance denom change), the counter
+   resets to `amount`.
+8. Emit `reward_distributed` and record telemetry.
+
+## State
 
 ```go
-type RewardReleaser struct {
-    // Total amount to be rewarded
-    TotalAmount types.Coin `protobuf:"bytes,1,opt,name=total_amount,json=totalAmount,proto3" json:"total_amount" yaml:"total_amount"`
-    // Amount released
-    ReleasedAmount types.Coin `protobuf:"bytes,2,opt,name=released_amount,json=releasedAmount,proto3" json:"released_amount" yaml:"released_amount"`
-    // Timestamp of end of release
-    EndTime time.Time `protobuf:"bytes,3,opt,name=end_time,json=endTime,proto3,stdtime" json:"end_time" yaml:"end_time"`
-    // Last height released
-    LastReleaseTime time.Time `protobuf:"bytes,5,opt,name=last_release_time,json=lastReleaseTime,proto3,stdtime" json:"last_release_time" yaml:"last_release_time"`
-    // If reward pool is active
-    Active bool `protobuf:"varint,6,opt,name=active,proto3" json:"active,omitempty" yaml:"active"`
+type RewardPool struct {
+    TotalReleased sdk.Coin // cumulative amount sent to fee_collector
 }
 ```
 
-At the end of each block, if the releaser is active:
-- It will calculate the amt to be distributed, linearly across time based on the last release and the current block time.
-- If the amt to be distributed is zero, it goes inactive
-- It sends the amt from the pool to the fee collector
-- It increases the released amt, the last release time and the community pool with the changes.
+`RewardPool` is an observability counter. Spendable funds are the module account
+balance in `x/bank`. The module stores no balance of its own.
 
-## Edge cases and decisions
+### Params
 
-A few decisions were taken when building the module, which must be taken into account when creating governance proposals and interacting with the module:
-- **Overriding schedules**: A new schedule will override the previous one and will not distribute any remaining funds from the previous schedule. This can be used to update amounts or end times, but if a schedule is changed midway it may result in leftover funds in the pool.
-- **Changing denoms**: The token denom being distributed can be changed, but it was not meant to support multiple distributions at the same time. It was merely set as a future possibility for other tokens to be rewarded instead of the native token. If the denom needs to be changed, the correct approach is to wait for the current schedule to end so no tokens are left over, then change the base denom and create a new schedule. Otherwise, some tokens may be left over in the pool.
-  - If a denom is changed, the `QueryParamsRequest` will return this new denom, even if there is still a current schedule on the old denom.
-- **Leftover tokens**: If tokens are left over by any schedule due to overrides, they can be distributed in the future with a new schedule, but not recovered. With this in mind, the recommended approach when changing a schedule is to first halt it, then include its leftover funds in the next schedule, assuming it's on the same token.
+```go
+type Params struct {
+    TokenDenom          string         // default "akii"
+    GoalBonded          math.LegacyDec // default 0.67
+    InflationMin        math.LegacyDec // default 0
+    InflationMax        math.LegacyDec // default 0.20
+    SupplyBase          math.Int       // default 0 (emissions off)
+    InflationRateChange math.LegacyDec // default 0.13
+    BlocksPerYear       uint64         // default 15778800
+}
+```
+
+Validation:
+
+| Param | Rule |
+|---|---|
+| `token_denom` | Valid SDK denom |
+| `goal_bonded` | `0 < x ≤ 1` |
+| `inflation_min` | `≥ 0` |
+| `inflation_max` | `≥ inflation_min` |
+| `supply_base` | `≥ 0` |
+| `inflation_rate_change` | `0 < x ≤ 1` |
+| `blocks_per_year` | `> 0` |
+
+### Genesis
+
+```json
+{
+  "params": {
+    "token_denom": "akii",
+    "goal_bonded": "0.670000000000000000",
+    "inflation_min": "0.000000000000000000",
+    "inflation_max": "0.200000000000000000",
+    "supply_base": "0",
+    "inflation_rate_change": "0.130000000000000000",
+    "blocks_per_year": "15778800"
+  },
+  "reward_pool": { ... }
+}
+```
+
+The default `reward_pool` is empty. Genesis validation checks the params and
+requires a non-zero `total_released` to use `token_denom`.
 
 ## Messages
 
-### FundPool
+### MsgUpdateParams
 
-Sends funds to the community pool, to be used in a future release.
+Governance-only (`authority` must be the `x/gov` module account). Replaces all
+module params, so every field must be set.
 
-```go
-message MsgFundPool {
-  string sender = 1 [ (gogoproto.moretags) = "yaml:\"sender\"" ];
-  cosmos.base.v1beta1.Coin amount = 2 [
-    (gogoproto.moretags) = "yaml:\"amount\"",
-    (amino.encoding) = "legacy_coin"
-  ];
-}
-```
-
-**State Modifications:**
-
-- The community pool funds will increase, as well as the module's balance
-
-### ChangeSchedule
-Set the schedule to match what is sent. Only the governor can utilize this call, others need to pass a proposal.
-
-```go
-message MsgChangeSchedule {
-  // authority is the address of the governance account.
-  string authority = 1 [ (cosmos_proto.scalar) = "cosmos.AddressString" ];
-
-
-  // New information for the schedule
-  ReleaseSchedule schedule = 2 [ (gogoproto.nullable) = false ];
-}
-
-message ReleaseSchedule {
-  // Total amount to be rewarded
-  cosmos.base.v1beta1.Coin total_amount = 1 [
-    (gogoproto.moretags) = "yaml:\"total_amount\""
-  ];
-  // Amount released
-  cosmos.base.v1beta1.Coin released_amount = 2 [
-    (gogoproto.moretags) = "yaml:\"released_amount\""
-  ];
-  // Timestamp of end of release
-  google.protobuf.Timestamp end_time = 3 [
-    (gogoproto.stdtime) = true,
-    (gogoproto.moretags) = "yaml:\"end_time\""
-  ];
-  // Last height released
-  google.protobuf.Timestamp last_release_time = 5 [
-    (gogoproto.stdtime) = true,
-    (gogoproto.moretags) = "yaml:\"last_release_time\""
-  ];
-  // If reward pool is active
-  bool active = 6 [
-    (gogoproto.moretags) = "yaml:\"active\""
-  ];
-}
-```
-
-**State Modifications:**
-
-- Safety check the following
-  - Denom of the amt must be the one being used
-  - End time must be in the future
-  - Funds must be available in the pool
-- Changes the reward release schedule to match what is sent
-
-### Update Params
-
-Changes module params. Only the governor can utilize this call, others need to pass a proposal.
-
-```go
+```protobuf
 message MsgUpdateParams {
-  // authority is the address of the governance account.
-  string authority = 1 [ (cosmos_proto.scalar) = "cosmos.AddressString" ];
-
-  // params defines the x/rewards parameters to update.
-  //
-  // NOTE: All parameters must be supplied.
-  Params params = 2 [ (gogoproto.nullable) = false ];
-}
-message Params {
-  // Minimal deposit
-  string governance_min_deposit = 1;
-
-  // Denom used
-  string token_denom = 2;
+  string authority = 1;
+  Params params = 2;
 }
 ```
 
-**State Modifications:**
-- Changes the token_denom and min deposit
+- `supply_base > 0` turns emissions on.
+- `supply_base = 0` turns them off. Funds stay in the module account.
 
-## Other important flows
-The releaser has a few edge cases that happen when it is initializing or going inactive:
+Emits `update_params`.
 
-### First iteration:
-- There is no previous release time, so we cannot calculate a reward distribution
-- Instead of calculating the reward, we just set the last release as the block time
-- Next iteration will cover it well
+### Funding
 
-### Last iteration:
-- As the first release is delayed, so will be the last one
-- Once the EndTime is passed, all the remaining reward will be distributed
-- The releaser will just go inactive a block after, when there is no amt to distribute
+There is no fund message. Send tokens to the module account with a normal bank
+send, in the current `token_denom`:
+
+```bash
+# Read the current emission denom
+kiichaind q rewards params
+
+kiichaind tx bank send <from> kii1245yut9zht8q4hz39sd0lzqtzkuw5us5rermc4 <amount><token_denom>
+```
+
+Only the module account balance in `token_denom` is released. Tokens sent in any
+other denom stay in the module account and are never emitted. If governance
+changes `token_denom`, balances in the old denom stop funding emissions.
+
+## Enabling emissions
+
+Proposal file (`proposal.json`):
+
+```json
+{
+  "messages": [
+    {
+      "@type": "/kiichain.rewards.v1.MsgUpdateParams",
+      "authority": "kii10d07y265gmmuvt4z0w9aw880jnsr700jrff0qv",
+      "params": {
+        "token_denom": "akii",
+        "goal_bonded": "0.67",
+        "inflation_min": "0",
+        "inflation_max": "0.20",
+        "supply_base": "1000000000000000000000000000",
+        "inflation_rate_change": "0.13",
+        "blocks_per_year": "15778800"
+      }
+    }
+  ],
+  "metadata": "",
+  "deposit": "10000000akii",
+  "title": "Enable utility rewards emissions",
+  "summary": "Set supply_base to start x/rewards emissions"
+}
+```
+
+```bash
+kiichaind tx gov submit-proposal proposal.json --from <key>
+```
+
+`MsgUpdateParams` replaces **all** params. The values above are the defaults;
+before submitting, query the live params with `kiichaind q rewards params` and
+copy them into the proposal, changing only the fields you mean to change.
+Otherwise any param that differs from the example is overwritten.
+
+To turn emissions off, query the live params, copy them into the proposal
+unchanged, and set only `"supply_base": "0"`.
+
+## Queries
+
+| CLI | REST | Returns |
+|---|---|---|
+| `kiichaind q rewards params` | `GET /kiichain/rewards/v1/params` | Module params |
+| `kiichaind q rewards reward-pool` | `GET /kiichain/rewards/v1/reward-pool` | `reward_pool.total_released` and `balance` (module account balance in `token_denom`) |
+
+## Events
+
+| Type | Attributes | When |
+|---|---|---|
+| `update_params` | — | `MsgUpdateParams` succeeds |
+| `reward_distributed` | `amount`, `total_released`, `inflation_rate`, `bonded_ratio` | A release is sent to `fee_collector` |
+
+Telemetry gauges: `rewards_reward_released` (amount this block) and
+`rewards_module_balance` (balance after the release).
+
+## Legacy `v1beta1` API
+
+The live API is `kiichain.rewards.v1`. The mainnet `kiichain.rewards.v1beta1`
+types stay registered so existing transactions and proposals still decode.
+
+| v1beta1 | Behavior |
+|---|---|
+| `MsgUpdateParams` | Updates only `token_denom`; other params are unchanged |
+| `MsgFundPool` | Returns an error. Use a bank send. |
+| `MsgChangeSchedule` | Returns an error. Schedules were removed. |
+| `Query/Params` | Returns `token_denom` only |
+| `Query/RewardPool` | Reports the module account balance as `community_pool` |
+| `Query/ReleaseSchedule` | Returns an error |
+
+## Migration (consensus version 1 → 2)
+
+Consensus version 2 replaces the timed linear `ReleaseSchedule` with the
+inflation curve. The store migration:
+
+1. Deletes the `ReleaseSchedule` state.
+2. Fills the new params with defaults and keeps the existing `token_denom`.
+   `supply_base` stays `0`, so emissions stay off after the upgrade until
+   governance enables them.
+3. Initializes `RewardPool.total_released` if unset.
+
+Removed in v2: `ReleaseSchedule`, `MsgChangeSchedule`, `MsgFundPool`, the
+release-schedule query and CLI, and the end-date and total-budget schedule
+semantics.

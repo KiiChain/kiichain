@@ -7,7 +7,7 @@ import (
 
 	db "github.com/cosmos/cosmos-db"
 
-	"cosmossdk.io/log"
+	"cosmossdk.io/log/v2"
 
 	authtypes "github.com/cosmos/cosmos-sdk/x/auth/types"
 	govtypes "github.com/cosmos/cosmos-sdk/x/gov/types"
@@ -17,6 +17,7 @@ import (
 	kiichain "github.com/kiichain/kiichain/v7/app"
 	"github.com/kiichain/kiichain/v7/app/blockedaddrs"
 	kiihelpers "github.com/kiichain/kiichain/v7/app/helpers"
+	rewardstypes "github.com/kiichain/kiichain/v7/x/rewards/types"
 )
 
 type EmptyAppOptions struct{}
@@ -31,7 +32,6 @@ func TestKiichainApp_BlockedAccountAddrs(t *testing.T) {
 	app := kiichain.NewKiichainApp(
 		log.NewNopLogger(),
 		db.NewMemDB(),
-		nil,
 		true,
 		map[int64]bool{},
 		kiichain.DefaultNodeHome,
@@ -43,10 +43,13 @@ func TestKiichainApp_BlockedAccountAddrs(t *testing.T) {
 	blockedAddrs := app.BlockedAccountAddrs(moduleAccountAddresses)
 
 	require.Contains(t, blockedAddrs, authtypes.NewModuleAddress(govtypes.ModuleName).String())
+	require.NotContains(t, blockedAddrs, authtypes.NewModuleAddress(rewardstypes.ModuleName).String())
 	for addr := range blockedaddrs.AttackerAddrs {
 		require.True(t, blockedAddrs[addr], addr)
 	}
-	require.Len(t, moduleAccountAddresses, len(blockedAddrs)-len(blockedaddrs.AttackerAddrs), "module account map must not be mutated")
+	// rewards is removed from the copy; the input map must not be mutated
+	require.Contains(t, moduleAccountAddresses, authtypes.NewModuleAddress(rewardstypes.ModuleName).String())
+	require.Len(t, moduleAccountAddresses, len(blockedAddrs)+1-len(blockedaddrs.AttackerAddrs), "module account map must not be mutated")
 }
 
 func TestKiichainApp_Export(t *testing.T) {
