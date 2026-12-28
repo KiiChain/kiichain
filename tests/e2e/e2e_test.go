@@ -152,6 +152,8 @@ func (s *IntegrationTestSuite) TestRateLimit() {
 	s.testUpdateRateLimit()
 	s.testIBCTransfer(false)
 	s.testResetRateLimit()
+	s.testUpdateRateLimitClearsPendingPackets()
+	s.testAddRateLimitClearsPendingPackets()
 	s.testRemoveRateLimit()
 }
 

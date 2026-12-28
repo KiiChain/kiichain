@@ -6,6 +6,7 @@ import (
 	"io"
 	"net/http"
 	"strings"
+	"time"
 
 	ratelimittypes "github.com/cosmos/ibc-apps/modules/rate-limiting/v10/types"
 	icacontrollertypes "github.com/cosmos/ibc-go/v11/modules/apps/27-interchain-accounts/controller/types"
@@ -340,4 +341,24 @@ func queryCircuitAccount(endpoint, address string) (circuittypes.AccountResponse
 		return res, err
 	}
 	return res, nil
+}
+
+// queryLatestBlockTime returns the header time of the chain's latest block.
+func queryLatestBlockTime(endpoint string) (time.Time, error) {
+	body, err := httpGet(fmt.Sprintf("%s/cosmos/base/tendermint/v1beta1/blocks/latest", endpoint))
+	if err != nil {
+		return time.Time{}, fmt.Errorf("failed to execute HTTP request: %w", err)
+	}
+
+	var res struct {
+		Block struct {
+			Header struct {
+				Time time.Time `json:"time"`
+			} `json:"header"`
+		} `json:"block"`
+	}
+	if err := json.Unmarshal(body, &res); err != nil {
+		return time.Time{}, err
+	}
+	return res.Block.Header.Time, nil
 }

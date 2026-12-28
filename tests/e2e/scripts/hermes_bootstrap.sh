@@ -49,6 +49,8 @@ rpc_addr = 'http://$KIICHAIN_A_E2E_VAL_HOST:26657'
 grpc_addr = 'http://$KIICHAIN_A_E2E_VAL_HOST:9090'
 event_source = { mode = 'push', url = 'ws://$KIICHAIN_A_E2E_VAL_HOST:26657/websocket' , batch_delay = '50ms' }
 rpc_timeout = '10s'
+# Hermes 1.10 cannot detect CometBFT 0.39+ ("unsupported Tendermint version"); the 0.37 RPC dialect works with it
+compat_mode = '0.37'
 account_prefix = 'kii'
 address_type = { derivation = 'ethermint', proto_type = { pk_type = '/cosmos.evm.crypto.v1.ethsecp256k1.PubKey' } }
 key_name = 'rly01-kiichain-a'
@@ -68,6 +70,8 @@ rpc_addr = 'http://$KIICHAIN_B_E2E_VAL_HOST:26657'
 grpc_addr = 'http://$KIICHAIN_B_E2E_VAL_HOST:9090'
 event_source = { mode = 'push', url = 'ws://$KIICHAIN_B_E2E_VAL_HOST:26657/websocket' , batch_delay = '50ms' }
 rpc_timeout = '10s'
+# Hermes 1.10 cannot detect CometBFT 0.39+ ("unsupported Tendermint version"); the 0.37 RPC dialect works with it
+compat_mode = '0.37'
 account_prefix = 'kii'
 address_type = { derivation = 'ethermint', proto_type = { pk_type = '/cosmos.evm.crypto.v1.ethsecp256k1.PubKey' } }
 key_name = 'rly01-kiichain-b'
@@ -121,6 +125,8 @@ rpc_addr = 'http://$KIICHAIN_A_E2E_VAL_HOST:26657'
 grpc_addr = 'http://$KIICHAIN_A_E2E_VAL_HOST:9090'
 event_source = { mode = 'push', url = 'ws://$KIICHAIN_A_E2E_VAL_HOST:26657/websocket' , batch_delay = '50ms' }
 rpc_timeout = '10s'
+# Hermes 1.10 cannot detect CometBFT 0.39+ ("unsupported Tendermint version"); the 0.37 RPC dialect works with it
+compat_mode = '0.37'
 account_prefix = 'kii'
 address_type = { derivation = 'ethermint', proto_type = { pk_type = '/cosmos.evm.crypto.v1.ethsecp256k1.PubKey' } }
 key_name = 'rly01-kiichain-a'
@@ -140,6 +146,8 @@ rpc_addr = 'http://$KIICHAIN_B_E2E_VAL_HOST:26657'
 grpc_addr = 'http://$KIICHAIN_B_E2E_VAL_HOST:9090'
 event_source = { mode = 'push', url = 'ws://$KIICHAIN_B_E2E_VAL_HOST:26657/websocket' , batch_delay = '50ms' }
 rpc_timeout = '10s'
+# Hermes 1.10 cannot detect CometBFT 0.39+ ("unsupported Tendermint version"); the 0.37 RPC dialect works with it
+compat_mode = '0.37'
 account_prefix = 'kii'
 address_type = { derivation = 'ethermint', proto_type = { pk_type = '/cosmos.evm.crypto.v1.ethsecp256k1.PubKey' } }
 key_name = 'rly01-kiichain-b'

@@ -27,8 +27,9 @@ type PacketMetadata struct {
 	Forward *ForwardMetadata `json:"forward"`
 }
 
-//nolint:unparam
-func (s *IntegrationTestSuite) sendIBC(c *chain, valIdx int, sender, recipient, token, fees, note string, expErr bool) {
+// sendIBC sends token over the transfer channel; extraFlags are appended to the
+// command (e.g. --packet-timeout-timestamp).
+func (s *IntegrationTestSuite) sendIBC(c *chain, valIdx int, sender, recipient, token, fees, note string, expErr bool, extraFlags ...string) {
 	ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
 	defer cancel()
 
@@ -51,6 +52,7 @@ func (s *IntegrationTestSuite) sendIBC(c *chain, valIdx int, sender, recipient, 
 		"--output=json",
 		"-y",
 	}
+	ibcCmd = append(ibcCmd, extraFlags...)
 	s.T().Logf("sending %s from %s (%s) to %s (%s) with memo %s", token, s.chainA.id, sender, s.chainB.id, recipient, note)
 	if expErr {
 		s.executeKiichainTxCommand(ctx, c, ibcCmd, valIdx, s.expectErrExecValidation(c, valIdx, true))
@@ -284,9 +286,7 @@ Steps:
 3. Account 1 on Chain 1 sends x tokens to Account 2 on Chain 1 via Account 1 on Chain 2
 4. Check Balance of Account 1 on Chain 1, confirm it is original minus x tokens
 5. Check Balance of Account 2 on Chain 1, confirm it is original plus x tokens
-
 */
-// TODO: Add back only if packet forward middleware has a working version compatible with IBC v3.0.x
 func (s *IntegrationTestSuite) testMultihopIBCTokenTransfer() {
 	time.Sleep(30 * time.Second)
 
