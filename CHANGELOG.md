@@ -19,6 +19,7 @@
 
 - Remove `x/params`, which cosmos-sdk v0.55 deletes: the `ParamsKeeper`, the `params` store, the legacy v1beta1 `ParameterChangeProposal` gov route and its CLI, and the subspace arguments of the module constructors (including the vendored packet-forward-middleware and rate-limiting). No mainnet proposal uses `ParameterChangeProposal`
 - Remove `SIGN_MODE_TEXTUAL` from the app and CLI tx configs, which cosmos-sdk v0.55 deletes
+- The gov v1beta1 queries (gRPC `cosmos.gov.v1beta1.Query` and REST `/cosmos/gov/v1beta1/*`) are no longer served, because cosmos-sdk v0.55 stops registering their query server; REST returns 501. Use `/cosmos/gov/v1/*`. v1beta1 gov transactions still work
 - Remove `ReleaseSchedule`, `MsgChangeSchedule`, and the release-schedule query/CLI from `x/rewards`; emissions are continuous while `supply_base > 0` and the pool has funds (`total_released` lives on `RewardPool`)
 
 ### Docs
