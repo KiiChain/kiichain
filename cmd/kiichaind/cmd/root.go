@@ -146,8 +146,6 @@ func NewRootCmd() *cobra.Command {
 				return err
 			}
 
-			// v9 needs the CometBFT app mempool; switch to it without making
-			// operators edit config.toml at the upgrade halt
 			forceAppMempool(cmd)
 
 			return nil
@@ -257,17 +255,11 @@ func initCometConfig() *tmcfg.Config {
 	return cfg
 }
 
-// evmMempoolMaxTxsDisabled is the app.toml mempool.max-txs value that turns
-// the EVM mempool off, as in cosmos/evm's ValidateCrossConfig
+// evmMempoolMaxTxsDisabled is the app.toml mempool.max-txs that disables the EVM mempool
 const evmMempoolMaxTxsDisabled = -1
 
-// forceAppMempool switches the loaded CometBFT config to the application-side
-// mempool when the EVM mempool is enabled. The Krakatoa EVM mempool requires
-// it, and cosmos/evm refuses to start with any other config.toml
-// mempool.type. Nodes upgrading from v8 still have the "flood" default, which
-// v8 requires, so v9 makes the switch in memory instead of making operators
-// edit config.toml at the upgrade halt. The file is left as it is, so the v8
-// binary can still start from it.
+// forceAppMempool sets mempool.type = "app" in memory, which the EVM mempool
+// requires, so nodes upgrading from v8 ("flood") don't need to edit config.toml.
 func forceAppMempool(cmd *cobra.Command) {
 	serverCtx := server.GetServerContextFromCmd(cmd)
 
@@ -290,9 +282,8 @@ func forceAppMempool(cmd *cobra.Command) {
 	}
 }
 
-// overrideMempoolType sets the CometBFT mempool type to "app" when the EVM
-// mempool is enabled and another type is configured. It reports whether it
-// changed the config. A node that disables the EVM mempool keeps its type.
+// overrideMempoolType sets the mempool type to "app" if the EVM mempool is
+// enabled and reports whether it changed.
 func overrideMempoolType(cometConfig *tmcfg.Config, appConfig evmserverconfig.Config) bool {
 	if appConfig.Mempool.MaxTxs <= evmMempoolMaxTxsDisabled {
 		return false
