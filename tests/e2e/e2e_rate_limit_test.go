@@ -491,9 +491,11 @@ func (s *IntegrationTestSuite) rateLimitTestSender() string {
 	return address.String()
 }
 
-// rateLimitTestRecipient is the chain B account the pending packet tests send to.
+// rateLimitTestRecipient is the chain B account the pending packet tests send
+// to. No other test sends to validator 1, so a clear that also delivers their
+// pending packets doesn't change its vouchers.
 func (s *IntegrationTestSuite) rateLimitTestRecipient() string {
-	address, _ := s.chainB.validators[0].keyInfo.GetAddress()
+	address, _ := s.chainB.validators[1].keyInfo.GetAddress()
 	return address.String()
 }
 
