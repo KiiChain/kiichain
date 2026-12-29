@@ -163,6 +163,22 @@ GO_TOOLCHAIN := $(or $(shell sed -n 's/^toolchain //p' go.mod),go$(GO_VERSION))
 COSMWASM_VERSION := $(shell go list -m github.com/CosmWasm/wasmvm/v3 | sed 's/.* //')
 GOMODCACHE := $(shell go env GOMODCACHE)
 
+# prepare-release-toolchain puts $(GO_TOOLCHAIN) in the mod cache ready for the
+# read-only release container. The first switch to a downloaded toolchain writes
+# to the cache (it sets the exec bits and creates the go.mod files), and a host
+# `GOTOOLCHAIN=$(GO_TOOLCHAIN) go version` never switches when the host already
+# runs $(GO_TOOLCHAIN). So download it, then switch once in the release image
+# ($(1)), whose older Go always switches, with the cache writable and as the
+# calling user so no root-owned files land in the host cache.
+define prepare-release-toolchain
+	go mod download golang.org/toolchain@v0.0.1-$(GO_TOOLCHAIN).linux-amd64
+	docker run --rm --platform linux/amd64 --user "$$(id -u):$$(id -g)" \
+		-e HOME=/tmp -e GOPATH=/tmp/gopath -e GOCACHE=/tmp/gocache \
+		-e GOMODCACHE=/go/pkg/mod -e GOTOOLCHAIN=$(GO_TOOLCHAIN) \
+		-v "$(GOMODCACHE)":/go/pkg/mod -w /tmp \
+		--entrypoint go $(1) version
+endef
+
 # create tag and run goreleaser without publishing
 # errors are possible while running goreleaser - the process can run for >30 min
 # if the build is failing due to timeouts use goreleaser-build-local instead
@@ -177,8 +193,7 @@ ifneq ($(strip $(TAG)),)
 	@echo "--> Running goreleaser"
 	@go install github.com/goreleaser/goreleaser@latest
 	@go mod download
-	@go mod download golang.org/toolchain@v0.0.1-$(GO_TOOLCHAIN).linux-amd64
-	@GOTOOLCHAIN=$(GO_TOOLCHAIN) go version
+	$(call prepare-release-toolchain,$(GORELEASER_IMAGE))
 	@docker run \
 		--rm \
 		-e CGO_ENABLED=1 \
@@ -225,8 +240,7 @@ build-static-linux-amd64: go.sum $(BUILDDIR)/
 # uses goreleaser to create static binaries for darwin on local machine
 goreleaser-build-local:
 	go mod download
-	go mod download golang.org/toolchain@v0.0.1-$(GO_TOOLCHAIN).linux-amd64
-	GOTOOLCHAIN=$(GO_TOOLCHAIN) go version
+	$(call prepare-release-toolchain,$(GORELEASER_IMAGE))
 	docker run \
 		--rm \
 		-e CGO_ENABLED=1 \
@@ -250,8 +264,7 @@ goreleaser-build-local:
 SKIP_DARWIN ?= 1
 goreleaser-build-reproducible:
 	go mod download
-	go mod download golang.org/toolchain@v0.0.1-$(GO_TOOLCHAIN).linux-amd64
-	GOTOOLCHAIN=$(GO_TOOLCHAIN) go version
+	$(call prepare-release-toolchain,ghcr.io/goreleaser/goreleaser-cross:$(GORELEASER_CROSS_VERSION))
 	docker run \
 		--rm \
 		--platform linux/amd64 \
@@ -277,8 +290,7 @@ goreleaser-build-reproducible:
 ifdef GITHUB_TOKEN
 ci-release:
 	go mod download
-	go mod download golang.org/toolchain@v0.0.1-$(GO_TOOLCHAIN).linux-amd64
-	GOTOOLCHAIN=$(GO_TOOLCHAIN) go version
+	$(call prepare-release-toolchain,$(GORELEASER_IMAGE))
 	docker run \
 		--rm \
 		-e CGO_ENABLED=1 \
