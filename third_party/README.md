@@ -1,6 +1,6 @@
 # third_party
 
-Vendored copies of IBC middleware that have no upstream release for Cosmos SDK v0.54 and ibc-go v11. `go.mod` replaces the upstream module paths with these directories:
+Vendored copies of IBC middleware that have no upstream release for Cosmos SDK v0.55 and ibc-go v11. `go.mod` replaces the upstream module paths with these directories:
 
 ```go
 github.com/cosmos/ibc-apps/middleware/packet-forward-middleware/v10 => ./third_party/packet-forward-middleware
@@ -22,10 +22,16 @@ Both modules:
 
 - `github.com/cosmos/ibc-go/v10` imports moved to `github.com/cosmos/ibc-go/v11`.
 - `cosmossdk.io/log` moved to `cosmossdk.io/log/v2`, and `cosmossdk.io/store/prefix` moved to `github.com/cosmos/cosmos-sdk/store/v2/prefix`.
-- `go.mod` / `go.sum` bumped to cosmos-sdk v0.54.3 and ibc-go v11.2.0.
+- `go.mod` / `go.sum` bumped to cosmos-sdk v0.55.2 and ibc-go v11.3.0.
+- The legacy `x/params` subspace is removed, because Cosmos SDK v0.55 deletes `x/params`: `packetforward.NewAppModule` and the rate-limiting `NewKeeper` and depinject inputs no longer take a subspace, and the `exported` package of packet-forward-middleware is deleted.
 - `IBCMiddleware` gains `SetICS4Wrapper` and `SetUnderlyingApplication`, and `NewIBCMiddleware` returns `*IBCMiddleware`, so the middleware fits the ibc-go v11 stack builder.
 - `Keeper` gains `SetICS4Wrapper`.
 - Upstream `_test.go` files and the `test/` and `testing/` directories are removed. They depend on the ibc-go v10 testing package.
+
+rate-limiting only:
+
+- `Params` has no fields, so `ParamKeyTable` and `ParamSetPairs` are removed and `SetParams` is a no-op.
+- `AddRateLimit` and `UpdateRateLimit` end with `ResetRateLimit`, which also clears the pending send and receive packet markers. `RemoveRateLimit` keeps those markers, so without this a late timeout or error acknowledgement of a packet counted in an earlier quota would change the flow of the new quota.
 
 Generated `*.pb.go` files and `proto/` are unchanged from the tags above.
 

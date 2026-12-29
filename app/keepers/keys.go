@@ -18,7 +18,6 @@ import (
 	evidencetypes "github.com/cosmos/cosmos-sdk/x/evidence/types"
 	"github.com/cosmos/cosmos-sdk/x/feegrant"
 	govtypes "github.com/cosmos/cosmos-sdk/x/gov/types"
-	paramstypes "github.com/cosmos/cosmos-sdk/x/params/types"
 	slashingtypes "github.com/cosmos/cosmos-sdk/x/slashing/types"
 	stakingtypes "github.com/cosmos/cosmos-sdk/x/staking/types"
 	upgradetypes "github.com/cosmos/cosmos-sdk/x/upgrade/types"
@@ -47,7 +46,6 @@ func (appKeepers *AppKeepers) GenerateKeys() {
 		distrtypes.StoreKey,
 		slashingtypes.StoreKey,
 		govtypes.StoreKey,
-		paramstypes.StoreKey,
 		ibcexported.StoreKey,
 		upgradetypes.StoreKey,
 		evidencetypes.StoreKey,
@@ -75,8 +73,8 @@ func (appKeepers *AppKeepers) GenerateKeys() {
 	// EVM per-tx scratch store. Transient keys for evm and feemarket were removed in v0.7.
 	appKeepers.oKeys = storetypes.NewObjectStoreKeys(evmtypes.ObjectKey)
 
-	// Params still use a transient store.
-	appKeepers.tkeys = storetypes.NewTransientStoreKeys(paramstypes.TStoreKey)
+	// No transient stores: the params transient store went with x/params (SDK v0.55).
+	appKeepers.tkeys = map[string]*storetypes.TransientStoreKey{}
 }
 
 func (appKeepers *AppKeepers) GetObjectStoreKey() map[string]*storetypes.ObjectStoreKey {

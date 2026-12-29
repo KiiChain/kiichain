@@ -4,7 +4,6 @@ import (
 	"encoding/json"
 	"fmt"
 
-	"github.com/cosmos/ibc-apps/middleware/packet-forward-middleware/v10/packetforward/exported"
 	"github.com/cosmos/ibc-apps/middleware/packet-forward-middleware/v10/packetforward/keeper"
 	"github.com/cosmos/ibc-apps/middleware/packet-forward-middleware/v10/packetforward/types"
 	"github.com/grpc-ecosystem/grpc-gateway/runtime"
@@ -78,16 +77,12 @@ func (AppModuleBasic) GetQueryCmd() *cobra.Command {
 type AppModule struct {
 	AppModuleBasic
 	keeper *keeper.Keeper
-
-	// legacySubspace is used solely for migration of x/params managed parameters
-	legacySubspace exported.Subspace
 }
 
 // NewAppModule creates a new packetforward module
-func NewAppModule(k *keeper.Keeper, ss exported.Subspace) AppModule {
+func NewAppModule(k *keeper.Keeper) AppModule {
 	return AppModule{
-		keeper:         k,
-		legacySubspace: ss,
+		keeper: k,
 	}
 }
 

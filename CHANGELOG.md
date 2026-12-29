@@ -7,14 +7,20 @@
 - Replace timed linear `ReleaseSchedule` emissions in `x/rewards` with continuous inflation-based utility rewards driven by bonded ratio: `inflation = clamp((1 - bonded/goal) × rate_change × bonded, min, max)`, amount = `inflation × supply_base / blocks_per_year`, capped at the rewards module account bank balance (a short balance pays only what is there; an empty balance skips the block). Adds staking `BondedRatio` dependency and gov params `goal_bonded`, `inflation_min`, `inflation_max`, `inflation_rate_change` (default `0.13`), `blocks_per_year` (default `15778800` for 2s blocks), and `supply_base` (default `0` disables emissions; notional emission scale, not chain total supply). Fund the module with a bank send to its account, then enable via gov `MsgUpdateParams`. Proto package is `kiichain.rewards.v1`; mainnet `v1beta1` types stay registered. Bumps the x/rewards consensus version from 1 to 2 with a store migration that drops the `ReleaseSchedule` state and backfills the inflation params
 - Emit `update_params` and `reward_distributed` events from x/rewards (`reward_distributed` includes `inflation_rate` and `bonded_ratio`)
 - Add x/rewards v2 E2E coverage: default params keep emissions off, a funded pool does not emit while `supply_base` is `0`, each emitting block's `reward_distributed` event matches the curve for the live params and bonded ratio and the pool/`total_released` change by exactly that amount, setting `supply_base` back to `0` stops emissions with funds kept in the pool, and the legacy `v1beta1` reward-pool query reports the module balance. The REST regression test now covers the `v1` rewards endpoints alongside the legacy `v1beta1` ones
-- Add a `v9.0.0` upgrade that runs the module migrations for the cosmos/evm v0.7.5, cosmos-sdk v0.54, ibc-go v11, and wasmd v0.70 bumps, including the x/rewards v1 → v2 migration. It needs no store upgrades: only the `x/vm` and `x/feemarket` transient stores change, into the `x/vm` object store
+- Add a `v9.0.0` upgrade that runs the module migrations for the cosmos/evm v0.8.1, cosmos-sdk v0.55, CometBFT v0.40, ibc-go v11.3, and wasmd v0.80 bumps (auth 5 → 7, staking 5 → 6, feegrant 2 → 3), including the x/rewards v1 → v2 and rate-limiting v1 → v2 migrations. Its store upgrade deletes the `params` store. It sets the new staking `key_rotation_fee` to 1 KII (`1000000000000000000akii`) instead of the migration default of `1000000akii`
 
 ### Changed
 
+- Disable vesting account creation at the `x/auth/vesting` Msg service, which now rejects `MsgCreateVestingAccount`, `MsgCreatePeriodicVestingAccount`, and `MsgCreatePermanentLockedAccount`. The ante handler only rejects them in txs and inside `authz.MsgExec`, so messages dispatched after it (gov proposals, ICA host txs, wasm contract messages, and `authz.MsgExec` sent by any of those) could still create them
+- Skip the Ethereum signature check in the fee-abstraction EVM `MonoDecorator` when `ctx.IsSigverifyTx()` is false, and memoize it in the incarnation cache otherwise, matching `verifyEthSigCached` in the cosmos/evm v0.8 decorator
+- Add the `key_rotation_fee_pool` module account (burner), which the cosmos-sdk v0.55 `x/staking` keeper requires for consensus key rotation fees
 - Send tokens slashed from validators, unbonding delegations, and redelegations to the community pool instead of burning them, so slashing no longer reduces total supply. Each redirected slash emits a `slash_to_community_pool` event (`pool`, `amount`) in place of the bank `burn` event
 
 ### Removed
 
+- Remove `x/params`, which cosmos-sdk v0.55 deletes: the `ParamsKeeper`, the `params` store, the legacy v1beta1 `ParameterChangeProposal` gov route and its CLI, and the subspace arguments of the module constructors (including the vendored packet-forward-middleware and rate-limiting). No mainnet proposal uses `ParameterChangeProposal`
+- Remove `SIGN_MODE_TEXTUAL` from the app and CLI tx configs, which cosmos-sdk v0.55 deletes
+- The gov v1beta1 queries (gRPC `cosmos.gov.v1beta1.Query` and REST `/cosmos/gov/v1beta1/*`) are no longer served, because cosmos-sdk v0.55 stops registering their query server; REST returns 501. Use `/cosmos/gov/v1/*`. v1beta1 gov transactions still work
 - Remove `ReleaseSchedule`, `MsgChangeSchedule`, and the release-schedule query/CLI from `x/rewards`; emissions are continuous while `supply_base > 0` and the pool has funds (`total_released` lives on `RewardPool`)
 
 ### Docs
@@ -25,13 +31,14 @@
 
 ### Fixed
 
+- Clear the pending send and receive packet markers in rate-limiting `AddRateLimit` and `UpdateRateLimit` by ending both with `ResetRateLimit`, so a late timeout or error acknowledgement of a packet counted under an earlier quota no longer changes the flow of the new one
 - Run the ante handlers in PrepareProposal (drop `NoCheckProposalTxVerifier`) so expired timeout txs are dropped from proposals (GHSA-w34r-rx2v-f69q)
 - Hydrate the EVM globals at startup through the `x/vm` module registered in the module manager, so it shares the module's `sync.Once` with `PreBlock`. A second module instance configured the EVM twice and panicked (`duplicate activation`) on every restart above height 1
 
 ### Dependencies
 
-- Migrate onto cosmos/evm v0.7.5 following the [v0.6.x to v0.7.0 migration guide](https://github.com/cosmos/evm/blob/v0.7.3/docs/migrations/v0.6.x_to_v0.7.0.md): Go 1.26.6, cosmos-sdk v0.54.5, cometbft v0.39.4, ibc-go v11.2.0, wasmd v0.70.4 (wasmvm stays at v3.0.10; the Docker builder and `goreleaser-cross` images move to Go 1.26), go-ethereum `v1.17.2-cosmos-0`, Krakatoa mempool, sequential execution (BlockSTM left off), precisebank removed, fee-abstraction refunds kept. `kiichaind init` sets `mempool.type = "app"` because Krakatoa rejects the CometBFT `"flood"` default
-- [EVM](https://github.com/KiiChain/evm) fork bump from `v0.6.7-fork.1` to `v0.7.6-fork.1` (from the private `KiiChain/evm-private`): cosmos/evm `v0.7.5` with the Kii fee-refund and non-base account patches.
+- Migrate onto cosmos/evm v0.8.1 following the [v0.6.x to v0.7.0](https://github.com/cosmos/evm/blob/v0.7.3/docs/migrations/v0.6.x_to_v0.7.0.md) and v0.7.x to v0.8.0 migration guides: Go 1.26.12, cosmos-sdk v0.55.2, cometbft v0.40.1, ibc-go v11.3.0, wasmd v0.80.0 (wasmvm stays at v3.0.10; the Docker builder and `goreleaser-cross` images move to Go 1.26, and the release targets download the go.mod toolchain and switch to it once in the release image with a writable module cache, so the read-only release container finds it ready, because `goreleaser-cross` stops at 1.26.10), go-ethereum `v1.17.2-cosmos-0`, Krakatoa mempool, sequential execution (BlockSTM left off), precisebank removed, fee-abstraction refunds kept. `kiichaind init` sets `mempool.type = "app"` because Krakatoa rejects the CometBFT `"flood"` default
+- [EVM](https://github.com/KiiChain/evm) fork bump from `v0.6.7-fork.1` to `v0.8.1-fork.1` (from the private `KiiChain/evm-private`): cosmos/evm `v0.8.0` with the Kii fee-refund and non-base account patches.
 
 ## v8.0.6
 

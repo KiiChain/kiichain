@@ -45,9 +45,6 @@ import (
 	evidencetypes "github.com/cosmos/cosmos-sdk/x/evidence/types"
 	govv1types "github.com/cosmos/cosmos-sdk/x/gov/types/v1"
 	govv1beta1types "github.com/cosmos/cosmos-sdk/x/gov/types/v1beta1"
-	"github.com/cosmos/cosmos-sdk/x/params"
-	paramsTypes "github.com/cosmos/cosmos-sdk/x/params/types"
-	paramsproptypes "github.com/cosmos/cosmos-sdk/x/params/types/proposal"
 	"github.com/cosmos/cosmos-sdk/x/staking"
 	stakingkeeper "github.com/cosmos/cosmos-sdk/x/staking/keeper"
 	stakingtypes "github.com/cosmos/cosmos-sdk/x/staking/types"
@@ -111,7 +108,6 @@ var ModuleBasics = module.NewBasicManager(
 	bank.AppModuleBasic{},
 	distribution.AppModuleBasic{},
 	staking.AppModuleBasic{},
-	params.AppModuleBasic{},
 )
 
 // TestInput nolint
@@ -135,9 +131,7 @@ func CreateTestInput(t *testing.T) TestInput {
 		banktypes.StoreKey,
 		distribtypes.StoreKey,
 		stakingtypes.StoreKey,
-		paramsTypes.StoreKey,
 		types.StoreKey,
-		paramsTypes.TStoreKey,
 	)
 
 	authority := authtypes.NewModuleAddress("gov")
@@ -155,8 +149,6 @@ func CreateTestInput(t *testing.T) TestInput {
 	cryptocodec.RegisterInterfaces(encodingConfig.InterfaceRegistry)
 	govv1types.RegisterInterfaces(encodingConfig.InterfaceRegistry)
 	govv1beta1types.RegisterInterfaces(encodingConfig.InterfaceRegistry)
-	paramsproptypes.RegisterInterfaces(encodingConfig.InterfaceRegistry)
-	paramsproptypes.RegisterLegacyAminoCodec(encodingConfig.Amino)
 
 	upgradetypes.RegisterInterfaces(encodingConfig.InterfaceRegistry)
 	distribtypes.RegisterInterfaces(encodingConfig.InterfaceRegistry)
@@ -172,12 +164,13 @@ func CreateTestInput(t *testing.T) TestInput {
 
 	// Set permissions and blacklist for accounts
 	blackListAddrs := map[string]bool{
-		authtypes.FeeCollectorName:     true,
-		stakingtypes.NotBondedPoolName: true,
-		stakingtypes.BondedPoolName:    true,
-		distribtypes.ModuleName:        true,
-		faucetAccountName:              true,
-		types.ModuleName:               true,
+		authtypes.FeeCollectorName:          true,
+		stakingtypes.NotBondedPoolName:      true,
+		stakingtypes.BondedPoolName:         true,
+		stakingtypes.KeyRotationFeePoolName: true,
+		distribtypes.ModuleName:             true,
+		faucetAccountName:                   true,
+		types.ModuleName:                    true,
 	}
 
 	// Define account's permissions
@@ -185,9 +178,11 @@ func CreateTestInput(t *testing.T) TestInput {
 		authtypes.FeeCollectorName:     {authtypes.Minter},
 		stakingtypes.NotBondedPoolName: {authtypes.Burner, authtypes.Staking},
 		stakingtypes.BondedPoolName:    {authtypes.Burner, authtypes.Staking},
-		distribtypes.ModuleName:        {authtypes.Burner, authtypes.Staking},
-		faucetAccountName:              {authtypes.Minter},
-		types.ModuleName:               {authtypes.Minter, authtypes.Burner},
+		// The SDK v0.55 staking keeper panics at construction without this account
+		stakingtypes.KeyRotationFeePoolName: {authtypes.Burner},
+		distribtypes.ModuleName:             {authtypes.Burner, authtypes.Staking},
+		faucetAccountName:                   {authtypes.Minter},
+		types.ModuleName:                    {authtypes.Minter, authtypes.Burner},
 	}
 
 	// Init account, bank and staking keepers

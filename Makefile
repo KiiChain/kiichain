@@ -154,8 +154,25 @@ distclean: clean
 
 GO_VERSION := $(shell cat go.mod | grep -E 'go [0-9].[0-9]+' | cut -d ' ' -f 2)
 GORELEASER_IMAGE := ghcr.io/goreleaser/goreleaser-cross:v$(REQUIRE_GO_VERSION)
+GORELEASER_CROSS_VERSION ?= v1.26.10
+# Toolchain the release images switch to: go.mod's toolchain line, else its go
+# line. goreleaser-cross has no image for every Go patch release (go.mod needs
+# 1.26.12, the newest image is 1.26.10), so the container's Go (GOTOOLCHAIN=auto)
+# switches to this toolchain, which must already be in the read-only mod cache.
+GO_TOOLCHAIN := $(or $(shell sed -n 's/^toolchain //p' go.mod),go$(GO_VERSION))
 COSMWASM_VERSION := $(shell go list -m github.com/CosmWasm/wasmvm/v3 | sed 's/.* //')
 GOMODCACHE := $(shell go env GOMODCACHE)
+
+# prepare-release-toolchain initializes $(GO_TOOLCHAIN) in the mod cache, which
+# the release container mounts read-only.
+define prepare-release-toolchain
+	go mod download golang.org/toolchain@v0.0.1-$(GO_TOOLCHAIN).linux-amd64
+	docker run --rm --platform linux/amd64 --user "$$(id -u):$$(id -g)" \
+		-e HOME=/tmp -e GOPATH=/tmp/gopath -e GOCACHE=/tmp/gocache \
+		-e GOMODCACHE=/go/pkg/mod -e GOTOOLCHAIN=$(GO_TOOLCHAIN) \
+		-v "$(GOMODCACHE)":/go/pkg/mod -w /tmp \
+		--entrypoint go $(1) version
+endef
 
 # create tag and run goreleaser without publishing
 # errors are possible while running goreleaser - the process can run for >30 min
@@ -171,6 +188,7 @@ ifneq ($(strip $(TAG)),)
 	@echo "--> Running goreleaser"
 	@go install github.com/goreleaser/goreleaser@latest
 	@go mod download
+	$(call prepare-release-toolchain,$(GORELEASER_IMAGE))
 	@docker run \
 		--rm \
 		-e CGO_ENABLED=1 \
@@ -217,6 +235,7 @@ build-static-linux-amd64: go.sum $(BUILDDIR)/
 # uses goreleaser to create static binaries for darwin on local machine
 goreleaser-build-local:
 	go mod download
+	$(call prepare-release-toolchain,$(GORELEASER_IMAGE))
 	docker run \
 		--rm \
 		-e CGO_ENABLED=1 \
@@ -234,17 +253,13 @@ goreleaser-build-local:
 		--verbose \
 		--clean
 
-GORELEASER_CROSS_VERSION ?= v1.26.10
-GO_TOOLCHAIN := $(shell sed -n 's/^toolchain //p' go.mod)
 
 # Builds the release binaries without publishing
 # By default skip building for Darwin
 SKIP_DARWIN ?= 1
 goreleaser-build-reproducible:
 	go mod download
-ifneq ($(GO_TOOLCHAIN),)
-	go mod download golang.org/toolchain@v0.0.1-$(GO_TOOLCHAIN).linux-amd64
-endif
+	$(call prepare-release-toolchain,ghcr.io/goreleaser/goreleaser-cross:$(GORELEASER_CROSS_VERSION))
 	docker run \
 		--rm \
 		--platform linux/amd64 \
@@ -270,6 +285,7 @@ endif
 ifdef GITHUB_TOKEN
 ci-release:
 	go mod download
+	$(call prepare-release-toolchain,$(GORELEASER_IMAGE))
 	docker run \
 		--rm \
 		-e CGO_ENABLED=1 \

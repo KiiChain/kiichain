@@ -39,11 +39,13 @@ const (
 	authParamsModuleQueryPath           = "/cosmos/auth/v1beta1/params"
 	distributionCommPoolModuleQueryPath = "/cosmos/distribution/v1beta1/community_pool"
 	evidenceModuleQueryPath             = "/cosmos/evidence/v1beta1/evidence"
-	govPropsModuleQueryPath             = "/cosmos/gov/v1beta1/proposals"
-	slashingParamsModuleQueryPath       = "/cosmos/slashing/v1beta1/params"
-	stakingParamsModuleQueryPath        = "/cosmos/staking/v1beta1/params"
-	missingPath                         = "/missing_endpoint"
-	localMinGasPriceQueryPath           = "/cosmos/base/node/v1beta1/config"
+	govPropsModuleQueryPath             = "/cosmos/gov/v1/proposals"
+	// cosmos-sdk v0.55 no longer registers the gov v1beta1 query server, so its gateway routes return 501
+	govLegacyPropsModuleQueryPath = "/cosmos/gov/v1beta1/proposals"
+	slashingParamsModuleQueryPath = "/cosmos/slashing/v1beta1/params"
+	stakingParamsModuleQueryPath  = "/cosmos/staking/v1beta1/params"
+	missingPath                   = "/missing_endpoint"
+	localMinGasPriceQueryPath     = "/cosmos/base/node/v1beta1/config"
 
 	// Wasm endpoints
 	wasmParamsPath = "/cosmwasm/wasm/v1/codes/params"
@@ -101,6 +103,7 @@ func (s *IntegrationTestSuite) testRestInterfaces() {
 				{distributionCommPoolModuleQueryPath, 200},
 				{evidenceModuleQueryPath, 200},
 				{govPropsModuleQueryPath, 200},
+				{govLegacyPropsModuleQueryPath, 501},
 				{slashingParamsModuleQueryPath, 200},
 				{stakingParamsModuleQueryPath, 200},
 				{missingPath, 501},
