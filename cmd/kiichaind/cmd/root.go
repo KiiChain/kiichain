@@ -142,7 +142,13 @@ func NewRootCmd() *cobra.Command {
 			customCometConfig := initCometConfig()
 
 			// Run the server intercept configs
-			return server.InterceptConfigsPreRunHandler(cmd, customAppTemplate, customAppConfig, customCometConfig)
+			if err := server.InterceptConfigsPreRunHandler(cmd, customAppTemplate, customAppConfig, customCometConfig); err != nil {
+				return err
+			}
+
+			forceAppMempool(cmd)
+
+			return nil
 		},
 	}
 
@@ -247,6 +253,47 @@ func initCometConfig() *tmcfg.Config {
 	// cfg.P2P.MaxNumOutboundPeers = 40
 
 	return cfg
+}
+
+// evmMempoolMaxTxsDisabled is the app.toml mempool.max-txs that disables the EVM mempool
+const evmMempoolMaxTxsDisabled = -1
+
+// forceAppMempool sets mempool.type = "app" in memory, which the EVM mempool
+// requires, so nodes upgrading from v8 ("flood") don't need to edit config.toml.
+func forceAppMempool(cmd *cobra.Command) {
+	serverCtx := server.GetServerContextFromCmd(cmd)
+
+	appConfig, err := evmserverconfig.GetConfig(serverCtx.Viper)
+	if err != nil {
+		// start reports the app.toml error itself
+		return
+	}
+
+	previous := serverCtx.Config.Mempool.Type
+	if !overrideMempoolType(serverCtx.Config, appConfig) {
+		return
+	}
+
+	if cmd.Name() == "start" {
+		serverCtx.Logger.Warn(
+			"config.toml mempool.type is not \"app\", which the EVM mempool requires; using \"app\". Set mempool.type = \"app\" in config.toml to silence this warning",
+			"configured", previous,
+		)
+	}
+}
+
+// overrideMempoolType sets the mempool type to "app" if the EVM mempool is
+// enabled and reports whether it changed.
+func overrideMempoolType(cometConfig *tmcfg.Config, appConfig evmserverconfig.Config) bool {
+	if appConfig.Mempool.MaxTxs <= evmMempoolMaxTxsDisabled {
+		return false
+	}
+	if cometConfig.Mempool.Type == tmcfg.MempoolTypeApp {
+		return false
+	}
+
+	cometConfig.Mempool.Type = tmcfg.MempoolTypeApp
+	return true
 }
 
 func initAppConfig(evmChainID uint64) (string, interface{}) {

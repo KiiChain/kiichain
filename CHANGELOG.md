@@ -11,6 +11,7 @@
 
 ### Changed
 
+- `kiichaind` switches the loaded CometBFT config to `mempool.type = "app"` at startup when the EVM mempool is enabled and `config.toml` has another type, and logs a warning. Nodes upgrading from v8 (whose `config.toml` must keep `"flood"`, as v8 rejects `"app"`) no longer need a `config.toml` edit at the `v9.0.0` halt; the file is left unchanged
 - Disable vesting account creation at the `x/auth/vesting` Msg service, which now rejects `MsgCreateVestingAccount`, `MsgCreatePeriodicVestingAccount`, and `MsgCreatePermanentLockedAccount`. The ante handler only rejects them in txs and inside `authz.MsgExec`, so messages dispatched after it (gov proposals, ICA host txs, wasm contract messages, and `authz.MsgExec` sent by any of those) could still create them
 - Skip the Ethereum signature check in the fee-abstraction EVM `MonoDecorator` when `ctx.IsSigverifyTx()` is false, and memoize it in the incarnation cache otherwise, matching `verifyEthSigCached` in the cosmos/evm v0.8 decorator
 - Add the `key_rotation_fee_pool` module account (burner), which the cosmos-sdk v0.55 `x/staking` keeper requires for consensus key rotation fees
@@ -26,7 +27,7 @@
 ### Docs
 
 - Rewrite the `x/rewards` README for inflation-based emissions: emission formula and curve shape, params and validation, begin-block steps, module account address, funding in `token_denom`, enable/disable governance proposals, queries, events, the legacy `v1beta1` API, and the v1 → v2 migration
-- Add operator instructions for the `v9.0.0` upgrade, including the `mempool.type = "app"` switch at the halt height
+- Add operator instructions for the `v9.0.0` upgrade, including the automatic `mempool.type = "app"` switch and the `config.toml` follow-up
 - Document the vendored `third_party` IBC middleware sources and local patches
 
 ### Fixed

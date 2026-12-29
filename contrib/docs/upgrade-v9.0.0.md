@@ -9,7 +9,7 @@ This is a governance upgrade. The chain halts at the height in the `MsgSoftwareU
 | Upgrade name | `v9.0.0` |
 | Upgrade height | _from the governance proposal_ |
 | Go version (source builds) | 1.26.12 or newer |
-| Required `config.toml` change | `[mempool] type = "app"` |
+| Required `config.toml` change | None at the halt. `v9.0.0` uses `[mempool] type = "app"` on its own; set it in `config.toml` after the upgrade |
 
 ## 1. Install the binary
 
@@ -23,17 +23,17 @@ chmod 755 "$DAEMON_HOME/cosmovisor/upgrades/v9.0.0/bin/kiichaind"
 "$DAEMON_HOME/cosmovisor/upgrades/v9.0.0/bin/kiichaind" version
 ```
 
-## 2. Switch the CometBFT mempool type at the halt
+## 2. CometBFT mempool type
 
-`v9.0.0` uses the Krakatoa EVM mempool, which needs the CometBFT application-side mempool. The binary refuses to start while `config.toml` still has the `"flood"` default:
+`v9.0.0` uses the Krakatoa EVM mempool, which needs the CometBFT application-side mempool (`[mempool] type = "app"`). The pre-upgrade binary (CometBFT v0.38) does not accept `"app"`, so `config.toml` still has `type = "flood"` at the halt.
+
+**No action is needed at the upgrade height.** When the EVM mempool is enabled (the default), `v9.0.0` switches to `"app"` in memory at startup and leaves `config.toml` as it is. Cosmovisor can switch the binary and restart the node with `DAEMON_RESTART_AFTER_UPGRADE=true` as usual. Each start logs this warning until the file is updated:
 
 ```text
-EVM mempool enabled, but comet-bft has invalid config.toml:mempool.type (want 'app', got 'flood')
+config.toml mempool.type is not "app", which the EVM mempool requires; using "app". Set mempool.type = "app" in config.toml to silence this warning
 ```
 
-The pre-upgrade binary (CometBFT v0.38) does not accept `"app"`, so make this change **after the node halts at the upgrade height and before `v9.0.0` starts**.
-
-Set `DAEMON_RESTART_AFTER_UPGRADE=false` in the Cosmovisor service before the upgrade height so Cosmovisor switches the binary and exits instead of starting it right away. Once the node logs `UPGRADE "v9.0.0" NEEDED` and stops:
+Because the file is not changed, the `v8.0.x` binary can still start from it if the network has to fall back to `v8.0.x` at the halt (for example with `--unsafe-skip-upgrades`). Once the node is running `v9.0.0`, update the file to silence the warning:
 
 ```bash
 sed -i 's/^type = "flood"/type = "app"/' "$DAEMON_HOME/config/config.toml"
@@ -41,11 +41,9 @@ grep -A2 '^\[mempool\]' "$DAEMON_HOME/config/config.toml"
 # [mempool]
 # ...
 # type = "app"
-
-sudo systemctl start kiichain   # use your unit name
 ```
 
-If Cosmovisor or a systemd `Restart=` policy already started `v9.0.0` and the node exits with the error above, stop the service, apply the same `sed`, and start it again. The check runs before any block is applied, so no rollback is needed.
+The change takes effect at the next restart; there is no need to restart only for it. A node that disables the EVM mempool with `--mempool.max-txs=-1` keeps its configured type.
 
 `app.toml` needs no edits. Missing `[evm.mempool]` keys fall back to the defaults.
 
