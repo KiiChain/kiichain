@@ -512,11 +512,13 @@ func (s *IntegrationTestSuite) rateLimitTestVouchers() sdk.Coins {
 	return vouchers
 }
 
-// requireVoucherReceived waits until one ibc/ balance of rateLimitTestRecipient
-// has grown by amount since before.
+// requireVoucherReceived clears the channel until one ibc/ balance of
+// rateLimitTestRecipient has grown by amount since before. relayAfterExpiry
+// stops at the refund, which a clear can land without the receive on chain B.
 func (s *IntegrationTestSuite) requireVoucherReceived(before sdk.Coins, amount sdkmath.Int) {
 	s.Require().Eventually(
 		func() bool {
+			s.hermesClearPacket(hermesConfigWithGasPrices, s.chainA.id, transferPort, transferChannel)
 			for _, c := range s.rateLimitTestVouchers() {
 				if c.Amount.Sub(before.AmountOf(c.Denom)).Equal(amount) {
 					return true
@@ -524,8 +526,8 @@ func (s *IntegrationTestSuite) requireVoucherReceived(before sdk.Coins, amount s
 			}
 			return false
 		},
-		time.Minute,
-		5*time.Second,
+		2*time.Minute,
+		10*time.Second,
 		"chain B did not receive the %s voucher", amount,
 	)
 }
