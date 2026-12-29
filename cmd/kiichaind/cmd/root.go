@@ -142,7 +142,15 @@ func NewRootCmd() *cobra.Command {
 			customCometConfig := initCometConfig()
 
 			// Run the server intercept configs
-			return server.InterceptConfigsPreRunHandler(cmd, customAppTemplate, customAppConfig, customCometConfig)
+			if err := server.InterceptConfigsPreRunHandler(cmd, customAppTemplate, customAppConfig, customCometConfig); err != nil {
+				return err
+			}
+
+			// v9 needs the CometBFT app mempool; switch to it without making
+			// operators edit config.toml at the upgrade halt
+			forceAppMempool(cmd)
+
+			return nil
 		},
 	}
 

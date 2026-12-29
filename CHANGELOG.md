@@ -11,6 +11,7 @@
 
 ### Changed
 
+- `kiichaind` switches the loaded CometBFT config to `mempool.type = "app"` at startup when the EVM mempool is enabled and `config.toml` has another type, and logs a warning. Nodes upgrading from v8 (whose `config.toml` must keep `"flood"`, as v8 rejects `"app"`) no longer need a `config.toml` edit at the `v9.0.0` halt; the file is left unchanged
 - Skip the Ethereum signature check in the fee-abstraction EVM `MonoDecorator` when `ctx.IsSigverifyTx()` is false, and memoize it in the incarnation cache otherwise, matching `verifyEthSigCached` in the cosmos/evm v0.8 decorator
 - Add the `key_rotation_fee_pool` module account (burner), which the cosmos-sdk v0.55 `x/staking` keeper requires for consensus key rotation fees
 - Send tokens slashed from validators, unbonding delegations, and redelegations to the community pool instead of burning them, so slashing no longer reduces total supply. Each redirected slash emits a `slash_to_community_pool` event (`pool`, `amount`) in place of the bank `burn` event
@@ -25,7 +26,7 @@
 ### Docs
 
 - Rewrite the `x/rewards` README for inflation-based emissions: emission formula and curve shape, params and validation, begin-block steps, module account address, funding in `token_denom`, enable/disable governance proposals, queries, events, the legacy `v1beta1` API, and the v1 → v2 migration
-- Add operator instructions for the `v9.0.0` upgrade, including the `mempool.type = "app"` switch at the halt height
+- Add operator instructions for the `v9.0.0` upgrade, including the automatic `mempool.type = "app"` switch and the `config.toml` follow-up
 - Document the vendored `third_party` IBC middleware sources and local patches
 
 ### Fixed
