@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"path/filepath"
 	"strconv"
+	"strings"
 	"time"
 
 	sdkmath "cosmossdk.io/math"
@@ -409,11 +410,13 @@ func (s *IntegrationTestSuite) testUpdateRateLimitClearsPendingPackets() {
 		s.testUpdateRateLimit()
 		s.requireAkiiOutflow(chainEndpoint, sdkmath.ZeroInt())
 
+		vouchersBefore := s.rateLimitTestVouchers()
 		s.sendRateLimitTestPacket(deliveredPacketAmt, 0)
 		s.requireAkiiOutflow(chainEndpoint, deliveredPacketAmt)
 
 		// The first packet times out and is refunded; the second one is delivered
 		s.relayAfterExpiry(expiry, sender, s.expectedBalanceAfterTimeout(before))
+		s.requireVoucherReceived(vouchersBefore, deliveredPacketAmt)
 
 		// Without the reset of the pending markers the timeout would subtract the
 		// expired packet from the new flow, leaving max(3 - 7, 0) = 0
@@ -439,10 +442,12 @@ func (s *IntegrationTestSuite) testAddRateLimitClearsPendingPackets() {
 		s.testRemoveRateLimit()
 		s.testReAddRateLimit()
 
+		vouchersBefore := s.rateLimitTestVouchers()
 		s.sendRateLimitTestPacket(deliveredPacketAmt, 0)
 		s.requireAkiiOutflow(chainEndpoint, deliveredPacketAmt)
 
 		s.relayAfterExpiry(expiry, sender, s.expectedBalanceAfterTimeout(before))
+		s.requireVoucherReceived(vouchersBefore, deliveredPacketAmt)
 		s.requireAkiiOutflow(chainEndpoint, deliveredPacketAmt)
 	})
 }
@@ -486,18 +491,55 @@ func (s *IntegrationTestSuite) rateLimitTestSender() string {
 	return address.String()
 }
 
+// rateLimitTestRecipient is the chain B account the pending packet tests send to.
+func (s *IntegrationTestSuite) rateLimitTestRecipient() string {
+	address, _ := s.chainB.validators[0].keyInfo.GetAddress()
+	return address.String()
+}
+
+// rateLimitTestVouchers returns the ibc/ balances of rateLimitTestRecipient.
+func (s *IntegrationTestSuite) rateLimitTestVouchers() sdk.Coins {
+	chainBEndpoint := fmt.Sprintf("http://%s", s.valResources[s.chainB.id][0].GetHostPort("1317/tcp"))
+	balances, err := queryKiichainAllBalances(chainBEndpoint, s.rateLimitTestRecipient())
+	s.Require().NoError(err)
+
+	var vouchers sdk.Coins
+	for _, c := range balances {
+		if strings.HasPrefix(c.Denom, "ibc/") {
+			vouchers = vouchers.Add(c)
+		}
+	}
+	return vouchers
+}
+
+// requireVoucherReceived waits until one ibc/ balance of rateLimitTestRecipient
+// has grown by amount since before.
+func (s *IntegrationTestSuite) requireVoucherReceived(before sdk.Coins, amount sdkmath.Int) {
+	s.Require().Eventually(
+		func() bool {
+			for _, c := range s.rateLimitTestVouchers() {
+				if c.Amount.Sub(before.AmountOf(c.Denom)).Equal(amount) {
+					return true
+				}
+			}
+			return false
+		},
+		time.Minute,
+		5*time.Second,
+		"chain B did not receive the %s voucher", amount,
+	)
+}
+
 // sendRateLimitTestPacket sends amount akii from rateLimitTestSender to chain B.
 // A non-zero timeout sets a relative packet timeout, and the returned time is
 // after it: once chain B has a block past that time, the packet can only time
 // out.
 func (s *IntegrationTestSuite) sendRateLimitTestPacket(amount sdkmath.Int, timeout time.Duration) time.Time {
-	recipientAddr, _ := s.chainB.validators[0].keyInfo.GetAddress()
-
 	var extraFlags []string
 	if timeout > 0 {
 		extraFlags = append(extraFlags, fmt.Sprintf("--packet-timeout-timestamp=%d", timeout.Nanoseconds()))
 	}
-	s.sendIBC(s.chainA, 1, s.rateLimitTestSender(), recipientAddr.String(), amount.String()+akiiDenom, standardFees.String(), "", false, extraFlags...)
+	s.sendIBC(s.chainA, 1, s.rateLimitTestSender(), s.rateLimitTestRecipient(), amount.String()+akiiDenom, standardFees.String(), "", false, extraFlags...)
 
 	// The CLI computed the timeout from its clock before the tx was sent
 	return time.Now().Add(timeout)
@@ -549,8 +591,16 @@ func (s *IntegrationTestSuite) akiiRateLimitOutflow(chainEndpoint string) sdkmat
 	return res.RateLimit.Flow.Outflow
 }
 
-// requireAkiiOutflow fails unless the (channel-0, akii) outflow equals want.
+// requireAkiiOutflow waits until the (channel-0, akii) outflow equals want. It
+// polls because the packets are sent through validator 1.
 func (s *IntegrationTestSuite) requireAkiiOutflow(chainEndpoint string, want sdkmath.Int) {
-	got := s.akiiRateLimitOutflow(chainEndpoint)
-	s.Require().Truef(got.Equal(want), "akii outflow on %s: got %s, want %s", transferChannel, got, want)
+	s.Require().Eventually(
+		func() bool {
+			res, err := queryRateLimit(chainEndpoint, transferChannel, akiiDenom)
+			return err == nil && res.RateLimit != nil && res.RateLimit.Flow.Outflow.Equal(want)
+		},
+		time.Minute,
+		5*time.Second,
+		"akii outflow on %s did not reach %s", transferChannel, want,
+	)
 }
