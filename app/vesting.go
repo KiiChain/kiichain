@@ -14,13 +14,8 @@ import (
 	xerrors "github.com/kiichain/kiichain/v7/x/types/errors"
 )
 
-// vestingModule is the x/auth/vesting module with vesting account creation
-// disabled at the Msg service. The Cosmos ante handler already rejects the
-// create messages in txs and inside authz.MsgExec, but messages dispatched
-// through the Msg router after the ante handler (gov proposals, ICA host txs,
-// wasm contract messages, and authz.MsgExec sent by any of those) never reach
-// it. Every one of those paths ends in this service, so rejecting here covers
-// them all, including dispatchers added later.
+// vestingModule is x/auth/vesting with account creation disabled, since
+// vesting accounts are disabled on KiiChain.
 type vestingModule struct {
 	vesting.AppModule
 }
@@ -30,15 +25,14 @@ func newVestingModule(module vesting.AppModule) vestingModule {
 	return vestingModule{AppModule: module}
 }
 
-// RegisterServices registers a Msg service that rejects every vesting account
-// creation message, in place of the vesting module's own Msg server.
+// RegisterServices replaces the vesting Msg server with one that rejects all
+// messages.
 func (vestingModule) RegisterServices(registrar grpc.ServiceRegistrar) error {
 	vestingtypes.RegisterMsgServer(registrar, disabledVestingMsgServer{})
 	return nil
 }
 
-// disabledVestingMsgServer implements the vesting Msg service, whose methods
-// all create a vesting or permanently locked account, by rejecting each call.
+// disabledVestingMsgServer rejects every vesting Msg, all of which create accounts.
 type disabledVestingMsgServer struct{}
 
 var _ vestingtypes.MsgServer = disabledVestingMsgServer{}
@@ -61,8 +55,7 @@ func (disabledVestingMsgServer) CreatePeriodicVestingAccount(
 	return nil, errVestingCreationDisabled(msg)
 }
 
-// errVestingCreationDisabled matches the error of the ante decorator that
-// rejects the same messages in txs.
+// errVestingCreationDisabled is the same error as the vesting ante decorator.
 func errVestingCreationDisabled(msg sdk.Msg) error {
 	return errorsmod.Wrapf(xerrors.ErrUnauthorized, "vesting account creation is disabled: %s", sdk.MsgTypeURL(msg))
 }

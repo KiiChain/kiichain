@@ -16,13 +16,12 @@ import (
 	kiihelpers "github.com/kiichain/kiichain/v7/app/helpers"
 )
 
-// TestVestingCreationDisabledInMsgRouter checks that the vesting create
-// messages fail in the Msg router itself, which gov proposals, ICA host txs,
-// wasm contracts and authz.MsgExec dispatch through after the ante handler.
+// TestVestingCreationDisabledInMsgRouter checks that vesting creation fails
+// without the ante handler, as for gov, ICA host and wasm messages.
 func TestVestingCreationDisabledInMsgRouter(t *testing.T) {
 	app, ctx := kiihelpers.SetupWithContext(t)
 
-	// The gov module account, as the sender of a passed proposal would be
+	// Sender as in a gov proposal
 	from := authtypes.NewModuleAddress(govtypes.ModuleName)
 	to := sdk.AccAddress("vesting_recipient___")
 	coins := sdk.NewCoins(sdk.NewCoin("akii", math.NewInt(1000)))
@@ -47,9 +46,7 @@ func TestVestingCreationDisabledInMsgRouter(t *testing.T) {
 	}
 
 	t.Run("nested in authz.MsgExec", func(t *testing.T) {
-		// Granter and grantee are the same account, so authz dispatches the
-		// inner message without a grant, as it would for a gov proposal or a
-		// contract that sends MsgExec
+		// Granter is the grantee, so no grant is needed
 		exec := authz.NewMsgExec(from, []sdk.Msg{msgs[0]})
 		handler := app.MsgServiceRouter().Handler(&exec)
 		require.NotNil(t, handler)

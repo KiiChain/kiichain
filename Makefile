@@ -163,13 +163,8 @@ GO_TOOLCHAIN := $(or $(shell sed -n 's/^toolchain //p' go.mod),go$(GO_VERSION))
 COSMWASM_VERSION := $(shell go list -m github.com/CosmWasm/wasmvm/v3 | sed 's/.* //')
 GOMODCACHE := $(shell go env GOMODCACHE)
 
-# prepare-release-toolchain puts $(GO_TOOLCHAIN) in the mod cache ready for the
-# read-only release container. The first switch to a downloaded toolchain writes
-# to the cache (it sets the exec bits and creates the go.mod files), and a host
-# `GOTOOLCHAIN=$(GO_TOOLCHAIN) go version` never switches when the host already
-# runs $(GO_TOOLCHAIN). So download it, then switch once in the release image
-# ($(1)), whose older Go always switches, with the cache writable and as the
-# calling user so no root-owned files land in the host cache.
+# prepare-release-toolchain initializes $(GO_TOOLCHAIN) in the mod cache, which
+# the release container mounts read-only.
 define prepare-release-toolchain
 	go mod download golang.org/toolchain@v0.0.1-$(GO_TOOLCHAIN).linux-amd64
 	docker run --rm --platform linux/amd64 --user "$$(id -u):$$(id -g)" \
