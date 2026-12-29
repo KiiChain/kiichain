@@ -1,6 +1,7 @@
 package e2e
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"fmt"
@@ -730,6 +731,22 @@ func (s *IntegrationTestSuite) runIBCRelayer() {
 	// XXX: Give time to both networks to start, otherwise we might see gRPC
 	// transport errors.
 	time.Sleep(10 * time.Second)
+
+	// The container stops as soon as a bootstrap step fails (e.g. a config Hermes
+	// rejects), so fail here with its output instead of on the first hermes exec.
+	container, err := s.dkrPool.Client.InspectContainer(s.hermesResource.Container.ID)
+	s.Require().NoError(err)
+	if !container.State.Running {
+		var logs bytes.Buffer
+		logsErr := s.dkrPool.Client.Logs(docker.LogsOptions{
+			Container:    s.hermesResource.Container.ID,
+			OutputStream: &logs,
+			ErrorStream:  &logs,
+			Stdout:       true,
+			Stderr:       true,
+		})
+		s.Require().FailNowf("Hermes relayer container exited during bootstrap", "exit code %d, logs error %v, output:\n%s", container.State.ExitCode, logsErr, logs.String())
+	}
 
 	// create the client, connection and channel between the two Kiichain chains
 	s.createConnection()
